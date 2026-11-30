@@ -1,140 +1,134 @@
-# 视频数据看板
+# 作品数据看板
 
-采集小红书和抖音创作者后台的数据，并导入 TikTok、Instagram 和 X 的浏览器采集结果，存进本地数据库，生成一个看板，回答这几个问题：
+汇总多平台的视频与图文数据，提供总览、作品对比、发布详情和发布清单。支持官方号与马甲号分类，以及马甲号成员的数据归属和排行。
 
-- 同一作品发到多个平台，哪里表现最好？
-- 观众在第几秒离开？
-- 这条视频卡在哪一环：没人点、留不住、看不完，还是看完了不互动、不关注？
+## 功能
 
-![总览](docs/shot-overview.png)
-![单条诊断](docs/shot-diagnose.png)
+- **总览**：查看发布数量、粉丝数、点赞、收藏、评论和转发；马甲号支持成员排行、平台排行及单个成员的平台数据汇总。
+- **作品对比**：相同作品跨平台合并展示，列表展示封面，单个平台可展示多张图片。支持平台多选、日期筛选、时间降序和互动指标排序。
+- **对比基准**：可选择同平台平均数或上一条发布。有指标缺失、基准为零或缺少发布时间时，页面展示对应状态。
+- **互动趋势**：按小时、日、月、年查看采样记录，鼠标悬停可查看对应数据。
+- **发布详情**：展示各平台图片、标题、正文或副标题，以及原帖链接。多平台作品可按当前平台范围查看。
+- **发布清单**：支持待发布、已发布、已删除状态；可选择官方号或马甲号，马甲号需选择发布人。支持最多 9 张图片或 1 个视频，删除需要确认。
+- **图片缓存**：采集图片保存到看板目录，并使用同源地址展示。
 
-截图里的作品和数字都是虚构的示例数据。
-
-看板只在你自己的电脑上运行，数据也只存在本地。不需要域名、服务器或 Vercel，除非你自己想部署到网上（可选，见[自动化流程](docs/automation.md)最后一节）。
-
-## 一句话交给 AI 部署
-
-如果你在用 Claude Code、Codex 这类能操作电脑的 AI 助手，把下面这段话原样发给它就行：
-
-```text
-帮我部署这个项目：https://github.com/JaelChen/video-data-dashboard
-1. 把仓库下载到我的电脑上（有 git 就用 git clone，没有就下载 ZIP 并解压）。
-2. 检查我有没有装 ego lite 浏览器（终端里能运行 ego-browser 命令就说明装好了）。没装的话，带我去 https://lite.ego.app/ 下载安装，并提醒我完成首次引导。
-3. 检查 Python 3：Mac 用 python3，Windows 用 py。没有的话告诉我怎么装。
-4. 先运行 preview.py，让我在 http://localhost:8765 看到示例看板。
-5. 让我自己在 ego lite 里登录小红书创作服务平台和抖音创作者中心。你不要替我输入任何账号密码，我登录好之后会告诉你。
-6. 运行 update.py 抓取我的数据。如果某个平台失败，告诉我是哪个平台、可能的原因是什么。
-7. 按照 docs/automation.md 里对应我系统的那一节，设置每天自动更新。
-全程只在本地运行，不要配置 config.env，也不要把任何东西部署到网上。每一步做完都告诉我结果。
-```
-
-## 它能做什么
-
-- **国内平台自动采集**：用 [ego lite](https://lite.ego.app/) 浏览器打开你已经登录的创作者后台，读取后台页面本身加载的数据。不需要申请任何开放平台接口，也不需要把账号密码交给脚本。
-- **一个作品，多次发布**：同一条视频发到多个平台会自动合成一个「作品」，可以放在一起比较。
-- **和自己比**：每个指标都除以你在该平台的平均数。比如「+30%」表示比你平时高 30%，不同体量的账号也能直接看出好坏。
-- **诊断漏斗**：按点进来、留下来、看下去、看完、有反应、转化这六步，标出最先掉队的那一环，并给出改进方向。
-- **每秒留存曲线**：三个平台叠在一起看，抖音另外附带同类作者的平均水平做对照。
-- **每天自动更新**：Mac 开机或开盖后自动运行，失败时弹通知；数据库每天备份到 iCloud。
+首发时间未知但有编辑时间的作品，标注「首发未知」和「最后编辑时间」，列表排序与日期筛选使用编辑时间。「上一条发布」基准仍依赖发布时间。
 
 ## 快速开始
 
-Mac 和 Windows 都能用。主要的命令差别是：Mac 上写 `python3`，Windows 上写 `py`。
+需要 Python 3、[ego lite](https://lite.ego.app/) 和可用的 `ego-browser` 命令。
 
-| | Mac | Windows |
-|---|---|---|
-| 需要的软件 | [ego lite](https://lite.ego.app/)、python3（装过 Xcode 命令行工具就有） | [ego lite](https://lite.ego.app/)、[Python 3](https://www.python.org/downloads/)（安装时勾选 Add to PATH） |
-| 先看示例效果 | `python3 preview.py` | `py preview.py` |
-| 手动更新数据 | `python3 update.py` | `py update.py` |
-| 每天自动更新 | launchd，开盖后自动补跑，失败弹通知 | 任务计划程序，错过的会补跑 |
-| 自动备份 | 每天备份到 iCloud | 暂无，需手动复制 `data\videos.db` |
+```bash
+git clone https://github.com/sylvanw98-lab/autoscrape.git
+cd autoscrape
+python3 -m pip install 'Pillow>=10,<12'
+python3 preview.py
+```
 
-只想先看看效果的话，下载后运行 preview，再打开 http://localhost:8765 ，就能看到用示例数据画出的看板。
+打开 [本地看板](http://localhost:8765/)。没有真实数据时，预览服务使用仓库中的示例数据。Windows 可将命令中的 `python3` 换成 `py`。
 
-**让同事也能看（同一局域网）**：`python3 preview.py --lan`，然后把提示里的 `http://<你的IP>:8765/index.html` 发给同事。preview.py 会带上禁用缓存的响应头，页面也会自检版本，改动后同事刷新就能看到最新的。
+### 采集与导入
 
-改完 `dashboard/index.html` 后跑一次 `python3 bump_build.py`，更新页面里的版本号，避免同事的浏览器还显示旧页面。
+在 ego lite 中登录需要采集的创作者平台，然后运行：
 
-要接上自己的数据：
+```bash
+python3 update.py
+```
 
-1. 安装 ego lite，完成首次引导。之后在终端（Windows 上用 PowerShell）里输入 `ego-browser`，应该能看到它的帮助信息。
-2. 在 ego lite 里登录这三个后台：小红书创作服务平台、抖音创作者中心、视频号助手。
-3. 在项目目录运行 update。它会依次采集三个国内平台并导入海外平台数据，写进 `data/videos.db`，生成 `dashboard/data.js`。
-4. 再运行 preview，看到的就是你自己的数据了。
+`update.py` 依次运行小红书、抖音、视频号采集器，写入 SQLite，并导出看板数据。部分平台采集失败时，其他结果仍会入库；退出码 `2` 表示存在采集失败的平台。
 
-不需要安装任何第三方 Python 包。每天自动运行的设置方法分 Mac 和 Windows 两种，都写在 [自动化流程](docs/automation.md) 里。
+只导入已有采集结果：
 
-Windows 流程作者还没有在真机上完整测试过，遇到问题欢迎提 issue。
+```bash
+python3 ingest.py
+```
 
-## 文件说明
-
-| 文件 | 作用 |
+| 平台 | 数据来源 |
 |---|---|
-| `fetch.mjs`、`fetch_douyin.mjs`、`fetch_channels.mjs` | 分别采集小红书、抖音、视频号，原始数据存到 `data/raw/<账号类型>/` |
-| `ingest.py` | 写进 SQLite，配对作品，计算相对表现，导出看板数据 |
-| `update.py` | 一键更新：抓取、入库，可选上传到你自己的网站 |
-| `preview.py` | 在本地打开看板 |
-| `dashboard/index.html` | 看板页面，单文件，用 ECharts 画图 |
-| `daily.sh`、`backup.sh`、`launchd.plist.template` | Mac 每天自动运行和 iCloud 备份 |
-| `config.example.env` | 可选配置，比如上传地址，复制成 `config.env` 再改 |
+| 小红书、抖音 | 已登录的创作者页面及其加载的数据 |
+| 视频号 | `fetch_channels.mjs` 使用已登录的视频号助手；公开链接补充结果可通过成员原始数据导入 |
+| TikTok、Instagram、X | 同级 `Platform_traffic` 项目的 `outputs/local/collection-*.json` |
+| YouTube | 海外结果导入入口，需外部采集服务提供结果 |
+| B站 | 界面入口，当前更新脚本没有对应采集器 |
 
-## 延伸阅读
+平台是否有入口与是否取得数据是两种状态。缺失指标显示为「–」，没有数据的图表显示空状态。正文、多图、精确发布时间等字段取决于采集结果是否包含相应内容。
 
-- [自动化流程](docs/automation.md)：每天自动跑、失败通知、iCloud 备份，以及怎么部署到自己的网站。
-- [界面美化](docs/design.md)：这套看板的设计思路和配色、字体、卡片规范，也可以直接拿去给 AI 用作改界面的说明。
+### 账号类型与数据归属
 
-## 注意事项
+将 `config.example.env` 复制为 `config.env`。默认采集类型为官方号，可以按平台覆盖：
 
-- 这个项目通过模拟人工打开后台页面来读数据。各平台改版后，抓取脚本可能需要跟着调整。抓取频率保持每天一次就够了。
-- 只读取你自己账号的数据，不发帖、不修改任何东西。
-- `data/`、`config.env`、`.upload_key` 都在 `.gitignore` 里。如果你 fork 了这个仓库，不要把它们提交上去。
-- 已知限制：小红书和抖音目前只抓列表的第一页（最近的作品），视频号取近 30 天。
+```dotenv
+ACCOUNT_TYPE="official"
+XHS_ACCOUNT_TYPE="alt"
+CHANNELS_ACCOUNT_TYPE="alt"
+```
 
-## License
+支持 `XHS_ACCOUNT_TYPE`、`DOUYIN_ACCOUNT_TYPE` 和 `CHANNELS_ACCOUNT_TYPE`，值为 `official` 或 `alt`。采集前需要在浏览器中登录目标账号，配置项用于标记数据归属。
 
-MIT
+原始结果保存在 `data/raw/<账号类型>/`。`data/raw/members/*.json` 用于导入成员发布与粉丝数据，`data/account-ownership.json` 可配置已有来源的账号类型及成员归属。
 
+### 成员配置
 
-## 海外平台数据
-
-在同级目录的 `Platform_traffic` 按其 README 启动采集服务并采集一次。本看板从该项目的 `outputs/local/collection-*.json` 导入 X、Instagram、TikTok 和 YouTube（YouTube 要等采集服务支持后才会有数据，在那之前看板上显示为空）。执行 `python3 ingest.py` 可以单独导入现有结果，执行 `python3 update.py` 同时更新国内平台。作品对比页中的缺失指标显示为「–」。
-
-## 官方号 / 马甲号
-
-看板顶部可以切换「官方号 / 马甲号」，两类账号的作品、粉丝趋势和「和自己比」的平均数都会分开计算。升级前已经采集的数据会自动归到官方号。
-
-默认采集官方号。要记录马甲号：
-
-1. 在 ego lite 里切换到马甲号登录小红书创作服务平台、抖音创作者中心和视频号助手。
-2. 在 `config.env` 里设置 `ACCOUNT_TYPE="alt"`，再运行 `python3 update.py`。
-3. 采集结果会写到 `data/raw/alt/`，并在看板的「马甲号」Tab 里单独展示。
-
-切回官方号时把 `ACCOUNT_TYPE` 改回 `official` 即可，两类数据不会互相覆盖。
-
-## 成员与评分
-
-成员名单、账号主页绑定和评分权重都放在 `dashboard/members.json`，改完刷新页面即生效，不用重新采集。第一次用把 `dashboard/members.example.json` 复制成 `dashboard/members.json` 再填——真实名单在 `.gitignore` 里，不会跟着仓库走。
+将 `dashboard/members.example.json` 复制为 `dashboard/members.json`，填写成员及账号主页：
 
 ```json
 {
   "weights": { "impressions": 0.5, "likes": 1, "collects": 3, "shares": 3, "comments": 1.5 },
   "members": [
-    { "id": "member-a", "name": "成员 A", "accounts": [{ "platform": "xhs", "home": "https://…" }] }
+    {
+      "id": "member-a",
+      "name": "成员 A",
+      "accounts": [{ "platform": "xhs", "home": "https://www.xiaohongshu.com/user/profile/ACCOUNT_ID" }]
+    }
   ]
 }
 ```
 
-- **归属规则**：账号主页是绑定主键。采集结果里带 `account_home` 且与某个成员的 `accounts[].home` 一致时才算这个人的业绩；账号名只作兜底，都对不上就记「未绑定」，不会硬塞给某个人。
-- **计入范围**：只有马甲号在国内平台（小红书、抖音、视频号、B站）的发布进入排行，官方号与海外号不计入。
-- **展示位置**：成员栏和「成员业绩排行」只在顶部选中「马甲号」时出现；官方号保持原来的样子，不带成员筛选，发布登记也不会提示归属成员。
-- **评分公式**：曝光、点赞、收藏、转发、评论五项，各自除以「全体最大值」得到 0–1，再乘以权重求和，满分等于权重之和（默认 9）。曝光优先取曝光数，没有时回落到浏览/播放。
-- 总览的「成员业绩排行」按成员汇总后归一化；作品对比页每条作品下方的「x.x 分」是同样的算法，分母换成全体作品的最大值。
+成员 `id` 用于数据绑定，`name` 用于界面显示。修改显示名称时保留 `id`，刷新页面即可更新成员列表和发布人选项。采集数据可通过成员标识、账号主页等信息绑定归属；手动添加的发布记录直接保存所选成员。
 
-## 图文跨平台对比
+综合评分按曝光、点赞、收藏、转发、评论五项归一化后加权，默认满分为 9。曝光缺失时使用浏览或播放量。马甲号成员业绩统计范围为国内平台。
 
-安装 Pillow 后，`python3 ingest.py` 会比较各平台封面图并缓存指纹。
+## 发布记录存储
+
+手动添加的发布记录、状态及图片存储在当前浏览器的 `localStorage`，上传的视频存储在 `IndexedDB`。不同浏览器、设备或访问域名各自保存记录。发布清单中的示例记录带有「示例」标签，并按账号类型和成员分类。
+
+## 同一局域网访问
 
 ```bash
-python3 -m pip install 'Pillow>=10,<12'
+python3 preview.py --lan
 ```
+
+将终端输出的局域网地址发给同事，访问设备需位于同一局域网，服务需保持运行。可用 `--port` 指定端口：
+
+```bash
+python3 preview.py --lan --port 8765
+```
+
+外网访问需要另行配置隧道或部署服务。部署时需同时提供 `dashboard/index.html`、`data.js`、`platform-icons/` 和 `media/`；成员功能还需要 `members.json`。
+
+## 文件说明
+
+| 路径 | 用途 |
+|---|---|
+| `dashboard/index.html` | 看板页面及交互 |
+| `dashboard/data.example.js` | 预览用示例数据 |
+| `dashboard/members.example.json` | 成员配置示例 |
+| `fetch.mjs`、`fetch_douyin.mjs`、`fetch_channels.mjs` | 国内平台采集器 |
+| `fetch_followers.mjs` | 粉丝数采集 |
+| `update.py` | 采集、导入及可选上传 |
+| `ingest.py` | 数据入库、作品合并、指标计算及导出 |
+| `media_cache.py` | 图片下载与缓存 |
+| `preview.py` | 本地或局域网预览服务 |
+| `bump_build.py` | 更新页面版本标识 |
+| `data/videos.db` | 本机 SQLite 数据库 |
+| `dashboard/data.js`、`dashboard/media/` | 导出的看板数据与图片 |
+
+修改页面后运行 `python3 bump_build.py` 更新版本标识。Python 脚本可通过 `python3 -m py_compile 文件名.py` 检查语法。
+
+`data/`、`config.env`、`.upload_key`、`dashboard/data.js`、`dashboard/media/` 和 `dashboard/members.json` 均按仓库规则忽略，克隆代码后需配置或采集本机数据。
+
+定时采集、备份和部署配置见 [自动化流程](docs/automation.md)。界面设计参考见 [设计说明](docs/design.md)。
+
+## License
+
+MIT
