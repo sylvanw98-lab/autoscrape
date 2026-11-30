@@ -58,7 +58,15 @@ def main():
         return 1
     print(f"本次采集账号类型：{ACCOUNT_LABELS[account_type]}")
 
-    failed = [name for script, name, platform in FETCHERS if not fetch(script, platform, ego, account_type)]
+    failed = []
+    for script, name, platform in FETCHERS:
+        platform_account = cfg.get(platform.upper() + "_ACCOUNT_TYPE", account_type).strip().lower()
+        if platform_account not in ACCOUNT_LABELS:
+            print(f"{name}的账号类型配置无效")
+            failed.append(name)
+            continue
+        if not fetch(script, platform, ego, platform_account):
+            failed.append(name)
     if subprocess.run([sys.executable, "ingest.py"]).returncode != 0:
         return 1
     if len(failed) == len(FETCHERS):

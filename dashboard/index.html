@@ -6,6 +6,29 @@
 <title>作品数据分析</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
 <script>document.write('<script src="data.js?v=' + Date.now() + '"><\/script>');</script>
+<script>
+// 版本自检：浏览器可能缓存了旧的 index.html，导致"改了没生效"。
+// 每次改动 index.html 时把 LOCAL 的值改成新的时间戳；页面启动时向服务器要一份，
+// 发现服务器上的版本比自己新，就带上版本参数重载一次。
+(function () {
+  var LOCAL = "2026-11-30T03:07-b475ab34";
+  var KEY = "vdd-build";
+  try {
+    localStorage.setItem(KEY, LOCAL);
+    fetch("index.html?v=" + Date.now(), { cache: "no-store" }).then(function (r) {
+      return r.text();
+    }).then(function (text) {
+      var m = text.match(/var LOCAL = "([^"]+)"/);
+      if (!m || m[1] === LOCAL) return;
+      localStorage.setItem(KEY, m[1]);
+      // 加版本参数绕开浏览器缓存，再回到原来看的页面
+      var url = new URL(location.href);
+      url.searchParams.set("b", m[1]);
+      location.href = url.toString();
+    }).catch(function () {});
+  } catch (e) {}
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
 <style>
@@ -24,6 +47,8 @@
 * { box-sizing: border-box; }
 /* hidden 必须真的消失：.card/.sec/.member-bar 等都带 display，会盖掉浏览器默认的 [hidden] */
 [hidden] { display: none !important; }
+/* 整体缩放 80%：zoom 会让排版按缩放后的尺寸重新计算，比 transform: scale 更不容易破版 */
+html { zoom: 0.8; }
 html, body { margin: 0; min-height: 100%; }
 body { font: 14px/1.6 var(--sans); color: var(--fg); background: var(--bg); -webkit-font-smoothing: antialiased; }
 a { color: var(--fg); text-decoration: none; }
@@ -46,7 +71,8 @@ a { color: var(--fg); text-decoration: none; }
 .side a.jump:hover { color: var(--green); }
 .side a.jump[hidden] { display: none; }
 
-main { padding: 30px 40px 80px; max-width: 1240px; width: 100%; min-width: 0; }
+/* 缩放 80% 后，max-width 要按 1/0.8 补偿（1240 → 1550），版式比例才和原来一致 */
+main { padding: 30px 40px 80px; max-width: 1550px; width: 100%; min-width: 0; }
 html:has(:is(#v-compare, #v-pending):not([hidden])) { scrollbar-gutter: stable; }
 main:has(> :is(#v-compare, #v-pending):not([hidden])) { max-width: none; padding-inline: clamp(16px, 2vw, 32px); }
 .compare-view-tabs { margin: 0; }
@@ -106,6 +132,7 @@ select { font: 500 14px var(--sans); color: var(--fg); background: var(--inner) 
 .tab-group button { font: 500 13px/1.4 var(--sans); color: var(--muted); border: 0; border-radius: 99px; padding: 6px 12px; background: transparent; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
 .tab-group button:hover:not([aria-pressed="true"]) { background: var(--card); color: var(--ink); }
 .tab-group button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.tab-group button:disabled { opacity: .4; cursor: not-allowed; }
 .tab-group button:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
 .diagnose-pickers:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
 .diagnose-pickers { align-items: end; margin: 12px 0 18px; padding: 14px 16px; border-radius: var(--radius-in); background: var(--card); }
@@ -154,12 +181,6 @@ h2.sec .count { font: 600 12px var(--sans); color: var(--ink); background: var(-
 
 /* 指标卡：左上标签，左下大数字 */
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.stat { display: flex; flex-direction: column; justify-content: space-between; min-height: 128px; padding: 20px 22px; border-radius: var(--radius); background: var(--card); }
-.stat .label { font-size: 13px; font-weight: 500; color: var(--muted); }
-.stat .value { font: 500 32px/1.1 var(--sans); letter-spacing: -0.02em; margin-top: 14px; font-variant-numeric: tabular-nums; }
-.stat .value small { font-size: 13px; font-weight: 500; color: var(--dim); margin-left: 4px; letter-spacing: 0; }
-.stat.accent { background: linear-gradient(160deg, #eef1fb, #e3f6e7); }
-.stat.accent .value { color: var(--ink); }
 
 /* 图表卡：浅灰卡片里套白色面板 */
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
@@ -205,6 +226,9 @@ section[id], h2[id] { scroll-margin-top: 20px; }
   main { padding: 18px 16px 60px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stat .value { font-size: 26px; }
+  /* 窄屏放不下左右两栏，说明文字回到数字下方 */
+  .stat.split .value { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .stat.split .value small.sub { text-align: left; }
   .span-6, .span-3 { grid-column: span 12; }
 }
 
@@ -223,6 +247,7 @@ section[id], h2[id] { scroll-margin-top: 20px; }
 .compare-pagination button { font: inherit; color: var(--fg); padding: 5px 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--inner); cursor: pointer; }
 .compare-pagination button:disabled { opacity: .45; cursor: default; }
 #t-compare :is(th, td) { text-align: left; }
+#t-compare td.empty { text-align: center; vertical-align: middle; height: 150px; padding: 24px; }
 #t-compare[data-platform]:not([data-platform=""]) { table-layout: fixed; min-width: 700px; }
 #t-compare .compare-date-column { width: 135px; }
 #t-compare .compare-metrics-column { width: 297px; }
@@ -328,6 +353,7 @@ section[id], h2[id] { scroll-margin-top: 20px; }
 .publication-example { margin-inline-start: 4px; border-radius: 99px; padding: 2px 6px; font-size: 11px; color: var(--muted); background: var(--card); }
 .work-description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .work-gallery { display: flex; flex-wrap: wrap; gap: 8px; }
+.work-gallery-source { display: block; margin: 3px 0 8px; color: var(--dim); font-size: 11px; }
 #d-copy .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #d-copy .card-head .pf { display: inline-flex; width: fit-content; padding: 5px 11px; border: 1px solid color-mix(in srgb, var(--c) 25%, transparent); border-radius: 99px; background: color-mix(in srgb, var(--c) 12%, white); color: var(--ink); }
 #d-copy .post-link { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 99px; background: var(--inner); color: var(--green); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -349,8 +375,100 @@ section[id], h2[id] { scroll-margin-top: 20px; }
 .image-preview video[hidden] { display: none; }
 .image-preview video { display: block; max-width: min(86vw, 1100px); max-height: 80vh; background: #000; border-radius: 8px; }
 .compare-platforms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.operations-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0 18px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--inner); }
+.operations-filters > span { color: var(--dim); font-size: 12px; }
+.operations-platforms { display: flex; flex-wrap: wrap; gap: 6px; }
+.operations-platforms button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.operations-platforms button img { width: 14px; height: 14px; object-fit: contain; }
+.operations-platforms button[aria-pressed="true"] { background: #eaf1ff; border-color: #c5d7fc; color: #1d4ed8; font-weight: 600; }
+.operations-platforms button:hover:not([aria-pressed="true"]) { background: var(--card); }
+.operations-platforms button:focus-visible { outline: 2px solid #2563eb; }
+.operations-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.operations-stat { min-height: 142px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--inner); }
+.operations-stat:first-child { background: #edf4ff; border-color: #dce8fb; }
+.operations-stat-label { color: var(--muted); font-size: 13px; }
+.operations-stat-value { display: block; margin-top: 14px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.operations-stat-note { display: block; margin-top: 8px; color: var(--dim); font-size: 11px; }
+.operations-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.operations-card { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--inner); }
+.operations-card.wide { grid-column: span 2; }
+.operations-card h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.operations-card .operations-note { margin: 5px 0 18px; color: var(--dim); font-size: 11px; line-height: 1.6; }
+.operations-rank { display: grid; gap: 15px; }
+.operations-rank-row { display: grid; grid-template-columns: 20px 70px minmax(20px, 1fr) max-content; align-items: center; gap: 10px; font-size: 12px; }
+.operations-rank-no { color: var(--dim); font-variant-numeric: tabular-nums; }
+.operations-rank-row:first-child .operations-rank-no { color: #2563eb; font-weight: 600; }
+.operations-rank-row a { color: var(--fg); text-decoration: none; }
+.operations-rank-row a:hover { color: #2563eb; }
+.operations-rank-track { height: 6px; border-radius: 8px; background: var(--card); overflow: hidden; }
+.operations-rank-track i { display: block; height: 100%; border-radius: inherit; background: var(--rank-color, #6c8ac9); }
+.operations-rank-value { min-width: 30px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.official-rank-grid { display: grid; grid-auto-flow: column; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, auto); gap: 16px; }
+.official-rank-grid .operations-rank-row { grid-template-columns: 20px 105px minmax(20px, 1fr) max-content; }
+.official-rank-platform { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.official-rank-platform img { width: 15px; height: 15px; object-fit: contain; }
+.official-rank-grid .operations-rank { gap: 18px; }
+.official-rank-grid.platform-summary-grid { grid-auto-flow: row; grid-template-rows: none; }
+.platform-summary-title { display: flex; align-items: center; gap: 8px; }
+.platform-summary-title img { width: 20px; height: 20px; object-fit: contain; }
+.platform-metric-bars { display: grid; gap: 24px; margin: 22px 0 8px; }
+.platform-metric-bar { display: grid; grid-template-columns: 48px minmax(30px, 1fr) 64px; align-items: center; gap: 14px; font-size: 12px; }
+.platform-metric-bar > span:first-child { color: var(--muted); }
+.platform-metric-bar .operations-rank-track { height: 7px; }
+.platform-metric-bar .operations-rank-track i { background: #688e82; }
+.platform-metric-bar strong { text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.platform-summary-chart { height: 290px; min-width: 0; }
+.platform-summary-grid .operations-card { min-width: 0; }
+.platform-summary-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
+.platform-summary-values dt { margin: 0 0 5px; color: var(--dim); font-size: 12px; }
+.platform-summary-values dd { margin: 0; font-size: 23px; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
+.operations-member-ranks { margin-bottom: 18px; }
+@media (max-width: 1200px) { .official-rank-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); } }
+@media (max-width: 700px) { .official-rank-grid { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } }
+.operations-chart { height: 240px; min-width: 0; }
+.operations-card.wide .operations-chart { height: 260px; }
+@media (max-width: 1000px) {
+  .operations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .operations-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .operations-stat { min-height: 142px; padding: 16px; }
+  .operations-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .operations-card.wide { grid-column: auto; }
+}
 .compare-platforms button { font: inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 6px 13px; background: var(--inner); cursor: pointer; }
 .compare-platforms button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+#v-compare > .card > .card-head { margin: 8px 8px 14px; padding: 6px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--inner); }
+.compare-filter-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.compare-filter-heading > span { font-size: 13px; font-weight: 600; }
+#compare-filter-toggle { display: inline-flex; align-items: center; gap: 10px; border: 1px solid #d5dce7; border-radius: 8px; padding: 7px 12px; color: #475569; background: var(--inner); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px #0f172a08; transition: border-color .15s, background .15s; }
+#compare-filter-toggle:hover { color: #1d4ed8; border-color: #93b4ee; background: #f1f6ff; }
+#compare-filter-toggle:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+#compare-filter-toggle svg { width: 14px; height: 14px; transition: transform .15s; }
+#compare-filter-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
+#compare-filter-content[hidden] { display: none; }
+#v-compare .compare-options { display: grid; gap: 0; margin: 0; }
+#v-compare .compare-options > div,
+#v-compare #compare-calendar-field { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 0; min-width: 0; }
+#v-compare .compare-options > div > span,
+#v-compare #compare-calendar-field > span { margin: 0; color: var(--dim); font-size: 12px; font-weight: 500; }
+#v-compare .compare-toolbar { display: contents; }
+#v-compare .compare-scope > div + div,
+#v-compare #compare-calendar-field,
+#v-compare #compare-table-options > div { border-top: 1px solid var(--line); }
+#v-compare .compare-platforms { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; min-width: 0; }
+#v-compare .compare-platforms button { border: 0; border-radius: 7px; padding: 6px 12px; background: transparent; white-space: nowrap; transition: background .15s, color .15s; }
+#v-compare .compare-platforms button:hover:not([aria-pressed="true"]) { color: var(--ink); background: var(--card); }
+#v-compare .compare-platforms button[aria-pressed="true"] { color: #1d4ed8; background: #eaf1ff; box-shadow: inset 0 0 0 1px #c5d7fc; font-weight: 600; }
+#v-compare .compare-platforms button:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+#v-compare #compare-calendar-field > .calendar-picker { justify-self: start; }
+#v-compare #compare-calendar-field .calendar-picker summary { min-width: 190px; border-radius: 8px; padding: 7px 10px; background: var(--card); }
+@media (max-width: 600px) {
+  #v-compare > .card > .card-head { margin: 4px 4px 10px; padding: 4px 12px; }
+  #v-compare .compare-options > div,
+  #v-compare #compare-calendar-field { grid-template-columns: 62px minmax(0, 1fr); gap: 6px; }
+  #v-compare .compare-platforms button { padding: 6px 9px; }
+}
 .platform-group { margin: 16px 0 8px; font-size: 15px; }
 .pcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .pcards.pcards-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -420,7 +538,7 @@ td.na { color: var(--dim); }
   <div class="brand"><div class="brand-name">作品数据分析</div><div class="brand-sub"><div>小红书 · 抖音 · 视频号 · B站</div><div>TikTok · Instagram · YouTube · X</div></div></div>
   <a class="nav" href="#overview" data-view="overview"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1.5"/><rect x="9" y="2" width="5" height="5" rx="1.5"/><rect x="2" y="9" width="5" height="5" rx="1.5"/><rect x="9" y="9" width="5" height="5" rx="1.5"/></svg>总览</a>
   <a class="nav" href="#compare" data-view="compare"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="12" rx="2"/><path d="M2.5 6.5h11M7 6.5V14"/></svg>作品对比</a>
-  <a class="nav" href="#diagnose" data-view="diagnose"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12l-4.5 5.5V13L6.5 14V8.5z"/></svg>单条诊断</a>
+  <a class="nav" href="#diagnose" data-view="diagnose"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12l-4.5 5.5V13L6.5 14V8.5z"/></svg>发布详情</a>
   <a class="nav" href="#pending" data-view="pending"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 4.5V8l2.5 1.5"/></svg>发布清单</a>
   <div class="spacer"></div>
   <a class="jump" id="jump" href="/" target="_top" hidden>返回启动台 <span aria-hidden="true">→</span></a>
@@ -445,6 +563,7 @@ td.na { color: var(--dim); }
     </div>
   </div>
   <div class="member-bar" id="member-bar" hidden>
+    <div class="tab-group" id="member-display" role="group" aria-label="总览显示维度"><button type="button" data-value="person" aria-pressed="true">成员数据排行</button><button type="button" data-value="platform" aria-pressed="false">平台数据排行</button></div>
     <span class="member-bar-label">成员</span>
     <div class="tab-group" id="member-select" role="group" aria-label="按成员筛选"></div>
   </div>
@@ -466,8 +585,11 @@ td.na { color: var(--dim); }
   <p class="empty" id="media-empty" hidden></p>
 
   <section class="view" id="v-overview">
+    <div id="alt-operations" hidden></div>
+    <div id="overview-standard">
     <div class="stats" id="ov-stats"></div>
     <h2 class="sec">各平台表现 <span class="count" id="ov-scope">全部已采集作品</span></h2>
+    <div class="official-rank-grid" id="official-platform-ranks" hidden></div>
     <div id="ov-platforms">
       <h3 class="platform-group" id="ov-international-title">国外</h3>
       <div class="pcards pcards-4" id="ov-international" aria-labelledby="ov-international-title"></div>
@@ -477,10 +599,6 @@ td.na { color: var(--dim); }
     <h2 class="sec" id="ov-rank-title" hidden>成员业绩排行 <span class="count" id="ov-rank-note"></span></h2>
     <section class="card" id="ov-rank-card" hidden>
       <div class="panel"><div class="rank-list" id="ov-rank"></div></div>
-    </section>
-    <h2 class="sec">每日曝光趋势 <span class="count">按发布日期聚合，当天发布内容的累计曝光</span></h2>
-    <section class="card">
-      <div class="panel"><div class="chart" id="c-exposure"></div></div>
     </section>
     <h2 class="sec">粉丝数趋势</h2>
     <section class="card">
@@ -498,8 +616,8 @@ td.na { color: var(--dim); }
       </div>
       <div class="panel"><div class="chart" id="c-followers"></div></div>
     </section>
-    <h2 class="sec">跨平台作品表现 <span class="count" id="ov-count"></span></h2>
-    <section class="card">
+    <h2 class="sec" id="ov-cross-title">跨平台作品表现 <span class="count" id="ov-count"></span></h2>
+    <section class="card" id="ov-cross-card">
       <div class="card-head follower-controls">
         <div><h3 id="ov-works-title">各平台浏览 / 播放构成</h3><p>最多显示 12 个在至少两个平台发布且有该指标数据的作品</p></div>
         <div class="tab-group" id="ov-works-metric" role="group" aria-label="跨平台作品指标">
@@ -511,11 +629,14 @@ td.na { color: var(--dim); }
       </div>
       <div class="panel"><div class="chart" id="c-ov-works"></div></div>
     </section>
+    </div>
   </section>
 
   <section class="view" id="v-compare" hidden>
     <section class="card" aria-label="作品 × 平台">
       <div class="card-head">
+        <div class="compare-filter-heading"><span>筛选</span><button id="compare-filter-toggle" type="button" aria-expanded="true" aria-controls="compare-filter-content"><span>收起筛选</span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 10 4-4 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <div id="compare-filter-content">
         <div class="compare-options compare-scope">
           <div><span id="compare-region-label">地区</span><div class="compare-platforms" id="compare-region" role="group" aria-labelledby="compare-region-label"></div></div>
           <div><span id="compare-platform-label">平台</span><div class="compare-platforms" id="compare-platforms" role="group" aria-labelledby="compare-platform-label"></div></div>
@@ -531,6 +652,7 @@ td.na { color: var(--dim); }
             <div><span id="compare-sort-label">排序</span><div class="compare-platforms" id="compare-sort" role="group" aria-labelledby="compare-sort-label"></div></div>
             <div><span id="compare-basis-label">对比基准</span><div class="compare-platforms" id="compare-basis" role="group" aria-labelledby="compare-basis-label"></div></div>
           </div>
+        </div>
         </div>
       </div>
       <div id="compare-data-panel">
@@ -600,27 +722,15 @@ td.na { color: var(--dim); }
   <section class="view" id="v-diagnose" hidden>
     <div class="tags" id="d-tags"></div>
     <div id="d-copy"></div>
-    <div class="pcards" data-video id="d-funnels"></div>
-    <h2 class="sec" data-video>观众在哪一秒离开</h2>
-    <div class="grid" data-video>
-      <section class="card span-8">
-        <div class="card-head"><h3>各平台留存曲线</h3><p>每一秒还在看的观众占比。虚线是抖音给的同类作者平均</p></div>
-        <div class="panel"><div class="chart tall" id="c-d-ret"></div></div>
-      </section>
-      <section class="card span-4 accent">
-        <div class="card-head"><h3>流失最快的时刻</h3><p>每个平台掉得最快的几秒</p></div>
-        <div class="panel"><ul class="insight" id="d-drops"></ul></div>
-      </section>
-    </div>
-    <div id="d-sources-block">
+    <div id="d-sources-block" hidden>
       <h2 class="sec">流量从哪来</h2>
       <div class="grid" id="d-sources"></div>
     </div>
-    <div id="d-audience-block">
+    <div id="d-audience-block" hidden>
       <h2 class="sec">谁在看</h2>
       <div class="grid" id="d-audience"></div>
     </div>
-    <div id="d-trend-block">
+    <div id="d-trend-block" hidden>
       <h2 class="sec">播放什么时候来的</h2>
       <section class="card">
         <div class="card-head"><h3>发布后的播放</h3><p>按平台可用的时间粒度展示</p></div>
@@ -680,10 +790,9 @@ td.na { color: var(--dim); }
       <div class="calendar-field" id="publication-calendar-field"><span>计划发布日期</span><input name="date" type="hidden" id="publication-date"></div>
     </div>
     <div class="publication-fields">
-      <label id="publication-home-field"><span id="publication-home-label">账号主页</span><input name="home" maxlength="300" placeholder="https://..."></label>
-      <label id="publication-account-field"><span id="publication-account-label">账号名</span><input name="account" maxlength="80"></label>
+      <label>账号类型<select id="publication-account-type" name="accountType"><option value="official">官方号</option><option value="alt">马甲号</option></select></label>
+      <label id="publication-member-field">发布人<select id="publication-member" name="member"></select></label>
     </div>
-    <p class="publication-hint" id="publication-member-hint"></p>
     <label>发布文案<textarea name="copy" rows="4" maxlength="4000"></textarea></label>
     <div class="publication-fields" id="publication-published-fields" hidden>
       <label>内容链接<input name="link" maxlength="500" placeholder="https://..."></label>
@@ -831,7 +940,7 @@ function renderMemberRank() {
   const title = document.getElementById("ov-rank-title");
   const card = document.getElementById("ov-rank-card");
   // 排行也是成员维度，只在马甲号视图出现
-  title.hidden = card.hidden = accountType !== "alt" || MEMBER_CONFIG.members.length === 0;
+  title.hidden = card.hidden = accountType !== "alt" || Boolean(memberFilter) || MEMBER_CONFIG.members.length === 0;
   if (card.hidden) return;
   document.getElementById("ov-rank-note").textContent = `满分 ${fmt(scoreMax(), 1)} · 仅统计马甲号国内平台`;
   const list = document.getElementById("ov-rank");
@@ -854,38 +963,20 @@ function renderMemberRank() {
     </div>`;
   }).join("");
 }
-// 每日曝光趋势：按发布日期聚合，是当天发布内容的曝光累计值之和，不是每日增量
-function renderExposureTrend() {
-  const byDate = new Map();
-  for (const post of posts) {
-    if (post.post_time == null) continue;
-    const value = post.latest.impressions ?? post.latest.views;
-    if (value == null) continue;
-    const date = exposureDate.format(post.post_time);
-    byDate.set(date, (byDate.get(date) || 0) + value);
-  }
-  if (!byDate.size) {
-    empty("c-exposure", "还没有可用的曝光或播放数据");
-    return;
-  }
-  const dates = [...byDate.keys()].sort();
-  const values = dates.map((date) => byDate.get(date));
-  const b = base();
-  draw("c-exposure", { ...b,
-    tooltip: { ...b.tooltip, formatter: (items) => esc(items[0]?.axisValueLabel) +
-      `<div style="display:flex;align-items:center;gap:6px"><span>曝光</span>
-        <strong style="margin-left:auto;padding-left:14px">${fmt(items[0]?.value?.[1])}</strong></div>` },
-    xAxis: { ...b.xAxis, type: "time", position: "bottom",
-      axisLabel: { ...b.xAxis.axisLabel, formatter: "{MM}/{dd}", hideOverlap: true } },
-    yAxis: { ...b.yAxis, type: "value", axisLabel: { ...b.yAxis.axisLabel, formatter: (value) => fmt(value) } },
-    series: [{ name: "曝光", type: "line", color: css("--ink"), showSymbol: true, symbolSize: 6,
-      areaStyle: { opacity: 0.06 }, data: dates.map((date, index) => [date, values[index]]) }] });
-}
 const exposureDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai",
   year: "numeric", month: "2-digit", day: "2-digit" });
 
 let followerHistory = {};
 const followerCount = (platform) => followerHistory[platform]?.at(-1)?.followers ?? null;
+function platformFollowerMember(platform) {
+  const owners = new Set(allWorks.flatMap((work) => work.posts)
+    .filter((post) => post.account_type === "alt" && post.platform === platform)
+    .map(memberOf).filter(Boolean));
+  for (const member of MEMBER_CONFIG.members) {
+    if ((member.accounts || []).some((account) => account.platform === platform)) owners.add(member.id);
+  }
+  return owners.size === 1 ? [...owners][0] : "";
+}
 // 兼容旧数据：旧版 followers 直接按平台存，没有账号类型这一层
 function followersFor(type) {
   const data = D.followers || {};
@@ -898,6 +989,21 @@ const fmt = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("zh-CN", 
 const pct = (v) => v == null ? "–" : fmt(v, 1) + "%";
 const sec = (v) => v == null ? "–" : fmt(v, 1) + "s";
 const dt = (ts) => ts == null ? "–" : new Date(ts).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+function publicationTimestamp(work, selected) {
+  if (selected) return selected.post_time ?? selected.edited_at ?? null;
+  return work.first_post_time ?? Math.min(...work.posts.map((post) => post.post_time ?? post.edited_at).filter((stamp) => stamp != null), Infinity);
+}
+function publicationDateLabel(work, selected) {
+  const stamp = publicationTimestamp(work, selected);
+  if (stamp == null || !Number.isFinite(stamp)) return "–";
+  if (selected ? selected.post_time == null : work.first_post_time == null) {
+    return `首发未知<br><small>最后编辑时间：${dt(stamp)}</small>`;
+  }
+  const post = selected || work.posts.find((item) => item.post_time === stamp);
+  if (post?.post_time != null && post.post_time_precision === "day") return new Date(stamp).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit" });
+  return dt(stamp);
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const short = (t, n = 18) => { t = String(t || "").replace(/#\S+/g, "").trim() || String(t || ""); return t.length > n ? t.slice(0, n) + "…" : t; };
 function activeTab(control) {
@@ -947,7 +1053,24 @@ function base() {
 function draw(id, opt) {
   const el = document.getElementById(id);
   if (charts[id] && charts[id].getDom() !== el) charts[id] = null;
-  if (!charts[id]) { el.innerHTML = ""; charts[id] = echarts.init(el, null, { renderer: "svg" }); }
+  if (!charts[id]) {
+    el.innerHTML = "";
+    charts[id] = echarts.init(el, null, { renderer: "svg" });
+    if (!el._chartPointerCorrection) {
+      const normalizePointer = (event) => {
+        const chart = charts[id];
+        const rect = el.getBoundingClientRect();
+        if (!chart || !rect.width || !rect.height) return;
+        // 将页面缩放后的鼠标坐标换算为图表内部坐标
+        event.zrX = (event.clientX - rect.left) * chart.getWidth() / rect.width;
+        event.zrY = (event.clientY - rect.top) * chart.getHeight() / rect.height;
+      };
+      for (const type of ["mousemove", "mouseover", "mouseout", "mousedown", "mouseup", "click", "pointermove", "pointerdown", "pointerup"]) {
+        el.addEventListener(type, normalizePointer, true);
+      }
+      el._chartPointerCorrection = true;
+    }
+  }
   charts[id].setOption(opt, true);
 }
 function empty(id, msg) {
@@ -1049,7 +1172,9 @@ function renderFollowers() {
   const yBounds = allZero ? (growth ? { min: -1, max: 1, interval: 0.5 } : { min: 0, max: 4, interval: 1 }) : {};
   const b = base();
   draw("c-followers", { ...b, legend: platformLegend(series.map((item) => item.name), { top: 0 }),
-    tooltip: { ...b.tooltip, formatter: (items) => esc(items[0]?.axisValueLabel) +
+    tooltip: { ...b.tooltip, triggerOn: "mousemove", hideDelay: 0, transitionDuration: 0, confine: true,
+      axisPointer: { type: "line", snap: true, animation: false },
+      formatter: (items) => esc(items[0]?.axisValueLabel) +
       items.filter((item) => item.value != null).map((item) => platformTooltipRow(item, growth ? pct : fmt)).join("") },
     xAxis: { ...b.xAxis, type: "category", position: "bottom", axisLine: { ...b.xAxis.axisLine, onZero: false },
       axisLabel: { ...b.xAxis.axisLabel, showMinLabel: true, showMaxLabel: true, hideOverlap: true },
@@ -1057,6 +1182,24 @@ function renderFollowers() {
     yAxis: { ...b.yAxis, type: "value", ...(growth ? {} : { minInterval: 1 }), ...yBounds,
       axisLabel: { ...b.yAxis.axisLabel, formatter: (value) => growth ? pct(value) : fmt(value) } },
     series });
+  const chart = charts["c-followers"];
+  if (chart._followerHover) {
+    chart.getZr().off("mousemove", chart._followerHover.move);
+    chart.getZr().off("globalout", chart._followerHover.leave);
+  }
+  const leave = () => {
+    chart.dispatchAction({ type: "hideTip" });
+    chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "leave" });
+    chart.dispatchAction({ type: "downplay" });
+  };
+  const move = (event) => {
+    const point = [event.offsetX, event.offsetY];
+    if (!chart.containPixel({ gridIndex: 0 }, point)) return leave();
+    chart.dispatchAction({ type: "showTip", x: point[0], y: point[1] });
+  };
+  chart.getZr().on("mousemove", move);
+  chart.getZr().on("globalout", leave);
+  chart._followerHover = { move, leave };
 }
 
 followerMetrics.forEach((button) => button.addEventListener("click", () => {
@@ -1114,20 +1257,181 @@ function engagementChange(posts, metric, start, end) {
   return comparable ? change : null;
 }
 
+let memberDisplayMode = "person";
+const memberDisplay = document.getElementById("member-display");
+memberDisplay.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-value]");
+  if (!button || button.dataset.value === memberDisplayMode) return;
+  memberDisplayMode = button.dataset.value;
+  memberDisplay.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.value === memberDisplayMode)));
+  renderOverview();
+});
+
+function renderAltOperations() {
+  const scope = allWorks.flatMap((work) => work.posts).filter((post) => countsForPerformance(post) &&
+    post.media_type === mediaType);
+  const rows = MEMBER_CONFIG.members.map((member) => {
+    const own = scope.filter((post) => memberOf(post) === member.id);
+    return { member, count: own.length,
+      totals: { ...Object.fromEntries(SCORE_METRICS.map(([key]) => [key, scoreTotal(own, key)])),
+        followers: (() => {
+          const values = [...DOMESTIC_PLATFORMS]
+            .map((platform) => D.member_followers?.[member.id]?.[platform]?.at(-1)?.followers ??
+              (platformFollowerMember(platform) === member.id ? followerCount(platform) : null))
+            .filter((value) => value != null);
+          return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+        })() } };
+  });
+  const max = Object.fromEntries(SCORE_METRICS.map(([key]) =>
+    [key, Math.max(0, ...rows.map((row) => row.totals[key] ?? 0))]));
+  rows.forEach((row) => { row.score = row.count ? normalizedScore(row.totals, max) : null; });
+  let pendingCount = 0;
+  try {
+    const states = publicationStates();
+    pendingCount = readPendingEntries().filter((entry) => entry && !entry.example &&
+      DOMESTIC_PLATFORMS.has(entry.platform) && (entry.member || memberByHome(entry.home)) && entry.media === mediaType &&
+      (states[entry.id]?.status || "pending") === "pending").length;
+  } catch {}
+  const stats = [
+    ["总曝光", fmt(scoreTotal(scope, "impressions")), "曝光缺失时计入浏览／播放量"],
+    ["已发布数", fmt(scope.length), "已采集的平台发布记录"],
+    ["待发布数", fmt(pendingCount), "当前浏览器中已绑定成员的待发布记录"],
+    ["成员数", fmt(rows.length), `${rows.filter((row) => row.count).length} 位成员已有发布数据`],
+  ];
+  const card = (title, note, content, wide = false) => `<section class="operations-card${wide ? " wide" : ""}"><h2>${title}</h2><p class="operations-note">${note}</p>${content}</section>`;
+  const byPlatform = memberDisplayMode === "platform";
+  const dimension = byPlatform ? "平台" : "成员";
+  const rankRows = byPlatform ? [...DOMESTIC_PLATFORMS].map((platform) => {
+    const own = scope.filter((post) => post.platform === platform);
+    return { member: { id: platform, name: PF[platform] }, count: own.length,
+      totals: { ...Object.fromEntries(SCORE_METRICS.map(([key]) => [key, scoreTotal(own, key)])), followers: followerCount(platform) } };
+  }) : rows;
+  const rankMax = Object.fromEntries(SCORE_METRICS.map(([key]) => [key, Math.max(0, ...rankRows.map((row) => row.totals[key] ?? 0))]));
+  rankRows.forEach((row) => { row.score = row.count ? normalizedScore(row.totals, rankMax) : null; });
+  const ranking = (key, color) => {
+    const value = (row) => key === "score" ? row.score : row.totals[key];
+    const sorted = rankRows.filter((row) => value(row) != null)
+      .sort((a, b) => value(b) - value(a) || a.member.name.localeCompare(b.member.name));
+    if (!sorted.length) return '<div class="empty">暂无数据</div>';
+    const top = Math.max(0, ...sorted.map((row) => value(row) || 0));
+    return `<div class="operations-rank" style="--rank-color:${color}">${sorted.map((row, index) => {
+      const amount = value(row);
+      const url = new URL(location.href);
+      url.searchParams.set("account", "alt");
+      url.searchParams.set("member", row.member.id);
+      url.hash = "overview";
+      return `<div class="operations-rank-row"><span class="operations-rank-no">${index + 1}</span>${byPlatform ? `<span class="official-rank-platform"><img src="${esc(platformIcon[row.member.name])}" alt="">${esc(row.member.name)}</span>` : `<a href="${esc(url.href)}">${esc(row.member.name)}</a>`}<span class="operations-rank-track"><i style="width:${top ? Math.max(0, amount || 0) / top * 100 : 0}%"></i></span><span class="operations-rank-value">${amount == null ? "–" : fmt(amount, key === "score" ? 2 : 0)}</span></div>`;
+    }).join("")}</div>`;
+  };
+  const root = document.getElementById("alt-operations");
+  // 重建组件前释放实例，避免切换账号时保留旧图表
+  for (const id of ["c-ops-members"]) {
+    charts[id]?.dispose();
+    delete charts[id];
+  }
+  root.innerHTML = `    <div class="operations-stats">${stats.map(([label, value, note]) => `<div class="operations-stat"><span class="operations-stat-label">${label}</span><strong class="operations-stat-value">${value}</strong><span class="operations-stat-note">${note}</span></div>`).join("")}</div>
+    <div class="official-rank-grid operations-member-ranks">
+      ${card(dimension + "综合排行榜", `满分 ${fmt(scoreMax(), 1)} · 曝光、点赞、收藏、转发、评论加权`, ranking("score", "#688e82"))}
+      ${card(dimension + "粉丝数", `按${dimension}粉丝数降序`, ranking("followers", "#688e82"))}
+      ${card(dimension + "总点赞", `按${dimension}累计点赞降序`, ranking("likes", "#ca8793"))}
+      ${card(dimension + "总收藏", `按${dimension}累计收藏降序`, ranking("collects", "#c4a364"))}
+      ${card(dimension + "总评论", `按${dimension}累计评论降序`, ranking("comments", "#7f9faf"))}
+      ${card(dimension + "总转发", `按${dimension}累计转发降序`, ranking("shares", "#8a7aba"))}
+    </div>
+    <div class="operations-grid">
+      ${card("按成员发布量", "同一作品跨平台发布分别计数", '<div class="operations-chart" id="c-ops-members"></div>')}
+    </div>`;
+  const drawBars = (id, labels, values, colors) => {
+    if (!values.some((value) => value != null)) return empty(id, "暂无曝光数据");
+    const b = base();
+    draw(id, { ...b, grid: { ...b.grid, top: 28, bottom: 12 },
+      tooltip: { ...b.tooltip, triggerOn: "mousemove", hideDelay: 0, transitionDuration: 0, confine: true,
+        axisPointer: { type: "shadow", animation: false },
+        formatter: (items) => `${esc(items[0]?.name || "")}<br>${items[0]?.value == null ? "暂无数据" : fmt(items[0].value, 1)}` },
+      xAxis: { ...b.xAxis, type: "category", data: labels, axisLabel: { ...b.xAxis.axisLabel, interval: 0 } },
+      yAxis: { ...b.yAxis, type: "value", minInterval: 1 },
+      series: [{ type: "bar", barMaxWidth: 30, data: values.map((value, i) => ({ value, itemStyle: { color: colors[i % colors.length], borderRadius: [4, 4, 0, 0] } })),
+        label: { show: true, position: "top", color: css("--text-secondary"), formatter: ({ value }) => value == null ? "" : fmt(value, 1) } }] });
+  };
+  drawBars("c-ops-members", rows.map((row) => row.member.name), rows.map((row) => row.count), ["#8299c6"]);
+
+}
+
+function renderOfficialRanks() {
+  const byPerson = accountType === "alt" && memberFilter && memberDisplayMode === "person";
+  const container = document.getElementById("official-platform-ranks");
+  for (const id of Object.keys(charts).filter((id) => id.startsWith("c-member-platform-"))) {
+    charts[id]?.dispose();
+    delete charts[id];
+  }
+  container.classList.toggle("platform-summary-grid", Boolean(byPerson));
+  if (byPerson) {
+    const cards = PKEYS.map((platform) => {
+      const own = posts.filter((post) => post.platform === platform);
+      const values = [["粉丝数", followerCount(platform)],
+        ["点赞", sum(own, "likes")], ["收藏", sum(own, "collects")],
+        ["评论", sum(own, "comments")], ["转发", sum(own, "shares")]];
+      if (!own.length && values.every(([, value]) => value == null)) return "";
+      const top = Math.max(0, ...values.map(([, value]) => value ?? 0));
+      return `<section class="operations-card"><h2 class="platform-summary-title"><img src="${esc(platformIcon[PF[platform]])}" alt="">${esc(PF[platform])}</h2><p class="operations-note">${esc(memberName(memberFilter))} · ${own.length} 条发布</p>
+        <div class="platform-metric-bars">${values.map(([label, value]) => `<div class="platform-metric-bar" title="${label}：${value == null ? "暂无数据" : fmt(value)}"><span>${label}</span><span class="operations-rank-track"><i style="width:${top && value != null ? value / top * 100 : 0}%"></i></span><strong>${value == null ? "暂无数据" : fmt(value)}</strong></div>`).join("")}</div></section>`;
+    }).filter(Boolean);
+    container.innerHTML = cards.join("") || '<section class="operations-card"><div class="empty">暂无数据</div></section>';
+    return;
+  }
+  const metrics = [["followers", "粉丝数", "#688e82"], ["impressions", "曝光", "#6c8ac9"],
+    ["likes", "点赞", "#ca8793"], ["collects", "收藏", "#c4a364"],
+    ["comments", "评论", "#7f9faf"], ["shares", "转发", "#8a7aba"]];
+  document.getElementById("official-platform-ranks").innerHTML = metrics.map(([metric, title, color]) => {
+    const platformRows = PKEYS.map((platform) => ({ platform,
+      value: metric === "followers" ? followerCount(platform)
+        : metric === "impressions" ? scoreTotal(posts.filter((post) => post.platform === platform), metric)
+        : sum(posts.filter((post) => post.platform === platform), metric) }))
+      .filter((row) => row.value != null)
+      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+    const total = platformRows.length ? platformRows.reduce((sum, row) => sum + row.value, 0) : null;
+    const rows = byPerson ? (total == null ? [] : [{ value: total, name: memberName(memberFilter) }])
+      : platformRows.map((row) => ({ ...row, name: PF[row.platform] }));
+    const top = Math.max(0, ...rows.map((row) => row.value ?? 0));
+    return `<section class="operations-card"><h2>${byPerson ? "成员" : "各平台"}${title}</h2><p class="operations-note">${metric === "impressions" ? "按累计曝光降序 · 曝光缺失时计入浏览／播放量" : `按${title}${metric === "followers" ? "" : "累计值"}降序`}</p>
+      ${rows.length ? `<div class="operations-rank" style="--rank-color:${color}">${rows.map(({ platform, name, value }, index) =>
+        `<div class="operations-rank-row"><span class="operations-rank-no">${index + 1}</span><span class="official-rank-platform">${platform ? `<img src="${esc(platformIcon[name])}" alt="">` : ""}${esc(name)}</span><span class="operations-rank-track"><i style="width:${top && value != null ? value / top * 100 : 0}%"></i></span><span class="operations-rank-value">${fmt(value)}</span></div>`).join("")}</div>` : '<div class="empty">暂无数据</div>'}</section>`;
+  }).join("");
+}
+
 function renderOverview() {
-  const works = D.works;
-  document.getElementById("ov-scope").textContent = `${ACCOUNT_LABELS[accountType] || ""} · 全部已采集作品`;
+  memberDisplay.querySelector('[data-value="person"]').textContent = memberFilter ? "各平台数据汇总" : "成员数据排行";
+  memberDisplay.querySelector('[data-value="platform"]').textContent = memberFilter ? "各指标平台排行" : "平台数据排行";
+  document.getElementById("ov-cross-title").hidden = accountType === "alt";
+  document.getElementById("ov-cross-card").hidden = accountType === "alt";
+  const operations = accountType === "alt" && !memberFilter;
+  document.getElementById("alt-operations").hidden = !operations;
+  document.getElementById("overview-standard").hidden = operations;
+  if (operations) {
+    document.getElementById("title").textContent = "马甲号运营总览";
+    renderAltOperations();
+    return;
+  }
+  const rankedOverview = accountType === "official" || Boolean(memberFilter);
+  document.getElementById("official-platform-ranks").hidden = !rankedOverview;
+  document.getElementById("ov-platforms").hidden = rankedOverview;
+  if (rankedOverview) renderOfficialRanks();
+  document.getElementById("ov-scope").textContent = `${ACCOUNT_LABELS[accountType] || ""}${memberFilter ? " · " + memberName(memberFilter) : ""} · 全部已采集作品`;
   const viewCoverage = posts.filter((post) => post.latest.views != null).length;
   const trackedPlatforms = PKEYS.filter((platform) => followerCount(platform) != null);
-  document.getElementById("ov-stats").innerHTML = [
+  const likesCoverage = posts.filter((post) => post.latest.likes != null).length;
+  const collectsCoverage = posts.filter((post) => post.latest.collects != null).length;
+  const statCards = [
     ["已采集发布", fmt(posts.length), "<small>条</small>"],
     ["已采集浏览 / 播放", fmt(sum(posts, "views")), `<small>${viewCoverage}/${posts.length} 条有数据</small>`],
     ["已采集粉丝数合计", fmt(trackedPlatforms.length
       ? trackedPlatforms.reduce((total, platform) => total + followerCount(platform), 0) : null),
       `<small>${trackedPlatforms.length}/${PKEYS.length} 个平台</small>`],
-    ["每个作品平均发布平台数", fmt(works.length ? posts.length / works.length : null, 1),
-      "<small>按自动配对统计</small>"],
-  ].map(([label, value, detail], index) => `<div class="stat${index === 1 ? " accent" : ""}"><div class="label">${label}</div><div class="value">${value}${detail}</div></div>`).join("");
+    ["点赞量 / 收藏量", `${fmt(sum(posts, "likes"))} / ${fmt(sum(posts, "collects"))}`,
+      `点赞 ${likesCoverage}/${posts.length} 条，收藏 ${collectsCoverage}/${posts.length} 条有数据`],
+  ];
+  document.getElementById("ov-stats").innerHTML = statCards
+    .map(([label, value, detail]) => `<div class="operations-stat"><span class="operations-stat-label">${label}</span><strong class="operations-stat-value">${value}</strong><span class="operations-stat-note">${detail.replace(/<\/?small[^>]*>/g, "")}</span></div>`).join("");
   const platformCard = (k) => {
     const g = posts.filter((p) => p.platform === k);
     const followers = followerCount(k);
@@ -1153,9 +1457,8 @@ function renderOverview() {
     document.getElementById(id + "-title").hidden = section.hidden;
   }
   renderMemberRank();
-  renderExposureTrend();
   renderFollowers();
-  renderCrossPlatformWorks();
+  if (accountType !== "alt") renderCrossPlatformWorks();
 }
 
 const worksMetric = document.getElementById("ov-works-metric");
@@ -1171,12 +1474,18 @@ function renderCrossPlatformWorks() {
   document.getElementById("ov-count").textContent = crossPlatform.length;
   const ws = crossPlatform.slice(0, 12).reverse();
   if (!ws.length) return empty("c-ov-works", "暂无有" + label + "数据的跨平台作品");
-  const covers = ws.map((work) => work.posts.map((post) => thumbnailUrl(post.thumbnail_url)).find(Boolean));
+  const covers = ws.map((work) => workCover(work.posts));
   const rich = Object.fromEntries(covers.flatMap((url, index) => url
     ? [[`cover${index}`, { width: 34, height: 46, color: "transparent", borderRadius: 4, backgroundColor: { image: url } }]] : []));
   const b = base();
   const series = PKEYS.map((k) => ({
     name: PF[k], type: "bar", stack: "v", barMaxWidth: 28,
+    selectedMode: false,
+    emphasis: {
+      focus: "self",
+      itemStyle: { borderColor: css("--text-primary"), borderWidth: 2, shadowBlur: 8, shadowColor: "rgba(0,0,0,0.25)" },
+    },
+    blur: { itemStyle: { opacity: 0.25 } },
     itemStyle: { color: pcol(k), borderColor: css("--inner"), borderWidth: 1 },
     data: ws.map((w) => sum(w.posts.filter((post) => post.platform === k), metric)),
     label: {
@@ -1189,7 +1498,9 @@ function renderCrossPlatformWorks() {
     labelLayout: { hideOverlap: true },
   })).filter((item) => item.data.some((value) => value != null));
   draw("c-ov-works", { ...b, legend: platformLegend(series.map((item) => item.name), b.legend),
-    tooltip: { ...b.tooltip, axisPointer: { type: "shadow", label: { show: false } },
+    tooltip: { ...b.tooltip, trigger: "axis", triggerOn: "mousemove", hideDelay: 0,
+      transitionDuration: 0, confine: true,
+      axisPointer: { type: "shadow", animation: false, label: { show: false } },
       formatter: (items) => items.filter((item) => item.value != null)
         .map((item) => platformTooltipRow(item, fmt)).join("") },
     xAxis: { ...b.xAxis, type: "category", data: ws.map((work) => work.work_id),
@@ -1198,16 +1509,43 @@ function renderCrossPlatformWorks() {
     yAxis: { ...b.yAxis, type: "value" },
     series,
   });
+  const chart = charts["c-ov-works"];
+  const clearHover = () => {
+    chart.dispatchAction({ type: "downplay" });
+    chart.dispatchAction({ type: "hideTip" });
+    chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "leave" });
+  };
+  if (chart._workBarHover) {
+    chart.getZr().off("mousemove", chart._workBarHover.move);
+    chart.getZr().off("globalout", chart._workBarHover.out);
+  }
+  const showHover = (event) => {
+    const point = [event.offsetX, event.offsetY];
+    if (!chart.containPixel({ gridIndex: 0 }, point)) return clearHover();
+    chart.dispatchAction({ type: "showTip", x: point[0], y: point[1] });
+  };
+  chart.getZr().on("mousemove", showHover);
+  chart.getZr().on("globalout", clearHover);
+  chart._workBarHover = { move: showHover, out: clearHover };
 }
 
 /* ---------- 作品对比 ---------- */
 const comparePlatforms = document.getElementById("compare-platforms");
-const compareFilters = { region: "", metric: "", sort: "views", basis: "mean" };
+const compareFilterToggle = document.getElementById("compare-filter-toggle");
+compareFilterToggle.addEventListener("click", () => {
+  const content = document.getElementById("compare-filter-content");
+  content.hidden = !content.hidden;
+  compareFilterToggle.setAttribute("aria-expanded", String(!content.hidden));
+  compareFilterToggle.querySelector("span").textContent = content.hidden ? "展开筛选" : "收起筛选";
+  if (content.hidden) content.querySelectorAll("details[open]").forEach((item) => { item.open = false; });
+  requestAnimationFrame(() => Object.values(charts).forEach((chart) => chart?.resize()));
+});
+const compareFilters = { region: "", metric: "", sort: "", basis: "mean" };
 const compareRegions = { "": PKEYS, domestic: ["xhs", "douyin", "channels", "bilibili"], overseas: ["tiktok", "instagram", "youtube", "x"] };
 const compareOptions = {
   region: [["", "全部"], ["domestic", "国内"], ["overseas", "海外"]],
   metric: [["", "全部"], ["views", "播放"], ["likes", "赞"], ["comments", "评论"], ["collects", "收藏"], ["shares", "转发"]],
-  sort: [["", "默认"], ["views", "播放最多"], ["likes", "点赞最多"], ["comments", "评论最多"], ["collects", "收藏最多"], ["shares", "转发最多"]],
+  sort: [["", "时间降序"], ["views", "播放最多"], ["likes", "点赞最多"], ["comments", "评论最多"], ["collects", "收藏最多"], ["shares", "转发最多"]],
   basis: [["mean", "同平台平均数"], ["previous", "上一条发布"]],
 };
 const compareFrom = document.getElementById("compare-from");
@@ -1252,12 +1590,18 @@ previewImage.addEventListener("error", () => {
 
 function thumbnailUrl(url) {
   if (typeof url !== "string") return "";
+  if (url.startsWith("/media/")) return new URL(url, location.origin).href;
   try {
     const parsed = new URL(url.startsWith("//") ? "https:" + url : url);
     return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
   } catch {
     return "";
   }
+}
+function workCover(posts) {
+  const urls = posts.flatMap((post) => [post.thumbnail_url, ...(post.image_urls || [])]);
+  const cached = urls.find((url) => typeof url === "string" && url.startsWith("/media/"));
+  return thumbnailUrl(cached) || urls.map(thumbnailUrl).find(Boolean) || "";
 }
 // 封面上传后可能是 data URL，也可能还是远程链接
 function coverSource(value) {
@@ -1315,7 +1659,7 @@ comparePlatforms.addEventListener("click", (event) => {
 });
 
 function imageButton(url) {
-  return `<button type="button" class="work-thumbnail" data-image="${esc(url)}" aria-label="放大作品图片"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`;
+  return `<button type="button" class="work-thumbnail" data-image="${esc(url)}" aria-label="放大作品图片"><img src="${esc(url)}" alt="" loading="eager" referrerpolicy="no-referrer"></button>`;
 }
 
 function videoButton(url) {
@@ -1323,8 +1667,18 @@ function videoButton(url) {
 }
 
 function postGallery(post) {
-  const images = (post.image_urls?.length ? post.image_urls : [post.thumbnail_url]).map(thumbnailUrl).filter(Boolean);
-  return images.length ? `<div class="work-gallery">${[...new Set(images)].map(imageButton).join("")}</div>` : "";
+  let source = post;
+  const postImages = (item) => item.image_urls?.length ? item.image_urls : [item.thumbnail_url];
+  if (!postImages(post).some((url) => url?.startsWith("/media/"))) {
+    const work = allWorks.find((item) => item.posts.some((other) =>
+      other.platform === post.platform && other.post_id === post.post_id));
+    const saved = work?.posts.find((other) => other !== post &&
+      postImages(other).length && postImages(other).every((url) => url?.startsWith("/media/")));
+    if (saved) source = saved;
+  }
+  const images = postImages(source).map(thumbnailUrl).filter(Boolean);
+  const credit = source === post ? "" : `<span class="work-gallery-source">同作品图片 · ${esc(PF[source.platform])}</span>`;
+  return images.length ? `<div class="work-gallery">${[...new Set(images)].map(imageButton).join("")}</div>${credit}` : "";
 }
 
 function bindImagePreviews(container) {
@@ -1335,8 +1689,15 @@ function bindImagePreviews(container) {
     const video = button.querySelector("video");
     for (const media of [image, video]) {
       if (!media) continue;
-      media.addEventListener("error", () => button.remove());
-      if (image && media === image && image.complete && !image.naturalWidth) button.remove();
+      const retryImage = () => {
+        if (media !== image || image.dataset.retried) return;
+        image.dataset.retried = "1";
+        const retry = new URL(button.dataset.image, location.href);
+        retry.searchParams.set("retry", Date.now());
+        image.src = retry.href;
+      };
+      media.addEventListener("error", retryImage);
+      if (media === image && image.complete && !image.naturalWidth) retryImage();
     }
     button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -1373,7 +1734,7 @@ compareTrendWork.addEventListener("keydown", (event) => {
 
 function trendWorkCover(entry) {
   const title = entry.title || entry.work.title || "未命名作品";
-  const url = entry.scopedPosts.map((post) => thumbnailUrl(post.thumbnail_url)).find(Boolean);
+  const url = workCover(entry.scopedPosts);
   return url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" title="${esc(title)}">`
     : '<span class="cover-missing" title="暂无封面"></span>';
 }
@@ -1385,6 +1746,12 @@ function alignTrendLabels(chart, legend, labels) {
   const chartBox = chart.getDom().getBoundingClientRect();
   const railBox = legend.getBoundingClientRect();
   const bodyBox = legend.parentElement.getBoundingClientRect();
+  const scaleX = bodyBox.width / legend.parentElement.clientWidth;
+  const scaleY = bodyBox.height / legend.parentElement.clientHeight;
+  const chartLeft = (chartBox.left - bodyBox.left) / scaleX;
+  const chartTop = (chartBox.top - bodyBox.top) / scaleY;
+  const railLeft = (railBox.left - bodyBox.left) / scaleX;
+  const railTop = (railBox.top - bodyBox.top) / scaleY;
   const rows = labels.map((label) => {
     const point = label.data.at(-1);
     const y = chart.convertToPixel({ yAxisIndex: 0 }, point[1]);
@@ -1393,11 +1760,11 @@ function alignTrendLabels(chart, legend, labels) {
   }).sort((a, b) => Number(b.active) - Number(a.active) || a.y - b.y);
   let bottom = -5;
   for (const row of rows) {
-    const desired = row.active ? row.y - row.height / 2 : railBox.height - row.height;
+    const desired = row.active ? row.y - row.height / 2 : legend.clientHeight - row.height;
     row.top = Math.max(bottom + 5, desired);
     bottom = row.top + row.height;
   }
-  let next = railBox.height + 5;
+  let next = legend.clientHeight + 5;
   for (const row of rows.slice().reverse()) {
     row.top = Math.min(row.top, next - row.height - 5);
     next = row.top;
@@ -1407,13 +1774,12 @@ function alignTrendLabels(chart, legend, labels) {
     if (!row.active) continue;
     const [x] = chart.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, row.data.at(-1));
     if (!Number.isFinite(x)) continue;
-    const startX = chartBox.left - bodyBox.left + x;
-    const edgeX = chartBox.right - bodyBox.left;
-    const endX = railBox.left - bodyBox.left + 12;
-    const startY = chartBox.top - bodyBox.top + row.y;
-    const endY = railBox.top - bodyBox.top + Math.max(0, row.top) + row.height / 2;
+    const edgeX = chartLeft + chart.getWidth();
+    const endX = railLeft + 12;
+    const startY = chartTop + row.y;
+    const endY = railTop + Math.max(0, row.top) + row.height / 2;
     const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    line.setAttribute("d", `M ${startX} ${startY} H ${edgeX} L ${endX} ${endY}`);
+    line.setAttribute("d", `M ${edgeX} ${startY} L ${endX} ${endY}`);
     line.setAttribute("fill", "none");
     line.setAttribute("stroke", row.color);
     line.setAttribute("stroke-dasharray", "3 4");
@@ -1423,7 +1789,7 @@ function alignTrendLabels(chart, legend, labels) {
 
 function renderCompareTrend(entries) {
   const single = activeTab(compareTrendMode) === "single";
-  const metric = activeTab(compareTrendMetric);
+  let metric = activeTab(compareTrendMetric);
   const period = activeTab(compareTrendPeriod);
   const publications = single ? entries.flatMap((entry) => entry.scopedPosts.map((post) => ({
     ...entry, scopedPosts: [post], title: post.title || post.subtitle || entry.title,
@@ -1452,6 +1818,21 @@ function renderCompareTrend(entries) {
     compareTrendWork.open = false;
   }
   const selected = single ? (current ? [current] : []) : entries.slice(0, 3);
+  const scopedPosts = selected.flatMap((entry) => entry.scopedPosts);
+  const hasSamples = (key) => scopedPosts.some((post) => (post.history || []).some((sample) =>
+    sample[key] != null && Number.isFinite(sample.fetched_at)));
+  const metricButtons = [...compareTrendMetric.querySelectorAll("button[data-value]")];
+  for (const button of metricButtons) {
+    button.disabled = !hasSamples(button.dataset.value);
+    button.title = button.disabled ? "暂无该指标的采集数据" : "";
+  }
+  if (!hasSamples(metric)) {
+    const available = metricButtons.find((button) => !button.disabled);
+    if (available) {
+      metric = available.dataset.value;
+      setTab(compareTrendMetric, metric);
+    }
+  }
   const legend = document.getElementById("compare-trend-legend");
   legend.replaceChildren();
   document.getElementById("compare-trend-connectors").replaceChildren();
@@ -1464,7 +1845,7 @@ function renderCompareTrend(entries) {
     }
     const platform = PF[post.platform];
     const name = post.platform + ":" + post.post_id;
-    const image = single ? thumbnailUrl(post.thumbnail_url) : work.posts.map((item) => thumbnailUrl(item.thumbnail_url)).find(Boolean);
+    const image = single ? thumbnailUrl(post.thumbnail_url) : workCover(work.posts);
     return { platform, platformKey: post.platform, name, image, title: work.title,
       data: [...buckets].sort(([a], [b]) => a - b) };
   })).filter(({ data }) => data.length);
@@ -1560,8 +1941,9 @@ function renderCompare(page = 1) {
     if (!scopedPosts.length) return false;
     if (comparePlatform && (!selected || ((!title?.trim() || title.trim() === "无标题") && !selected.subtitle))) return false;
     if (!compareFrom.value && !compareTo.value) return true;
-    if (work.first_post_time == null) return false;
-    const day = compareDate.format(work.first_post_time);
+    const stamp = publicationTimestamp(work, selected);
+    if (stamp == null || !Number.isFinite(stamp)) return false;
+    const day = compareDate.format(stamp);
     return (!compareFrom.value || day >= compareFrom.value) && (!compareTo.value || day <= compareTo.value);
   });
   const sortMetric = compareFilters.sort;
@@ -1569,7 +1951,7 @@ function renderCompare(page = 1) {
   const totalMetric = displayMetric || sortMetric || "views";
   const metricLabels = { views: "播放", likes: "赞", comments: "评论", collects: "收藏", shares: "转发", impressions: "曝光" };
   const sortValue = ({ scopedPosts }) => sum(scopedPosts, sortMetric) ?? -1;
-  const publicationTime = ({ work, selected }) => (selected ? selected.post_time : work.first_post_time) ?? -1;
+  const publicationTime = ({ work, selected }) => publicationTimestamp(work, selected) ?? -1;
   const chartView = activeTab(compareViewTabs) === "chart";
   document.getElementById("compare-data-panel").hidden = chartView;
   document.getElementById("compare-table-options").hidden = chartView;
@@ -1669,14 +2051,14 @@ function renderCompare(page = 1) {
   comparePagePrev.disabled = comparePage === 1;
   comparePageNext.disabled = comparePage === pageCount;
   const rows = entries.slice(start, end).map(({ work, selected, scopedPosts }) => {
-    const cover = scopedPosts.map((post) => thumbnailUrl(post.thumbnail_url)).find(Boolean);
+    const cover = workCover(scopedPosts);
     const thumbnail = selected ? postGallery(selected) : cover ? imageButton(cover) : "";
     const score = scores.get(work.work_id) || 0;
     const scoreBadge = score > 0
       ? `<span class="work-score" title="作品得分：曝光/点赞/收藏/转发/评论 五项按全体作品最大值归一化后加权，满分 ${fmt(scoreMax(), 1)}">${score.toFixed(1)} 分</span>`
       : "";
     return `<tr data-id="${esc(work.work_id)}"><td>${thumbnail}${scoreBadge}</td>
-      <td><span class="compare-date-value">${dt(selected ? selected.post_time : work.first_post_time)}</span></td>${keys.map((key) => {
+      <td><span class="compare-date-value">${publicationDateLabel(work, selected)}</span></td>${keys.map((key) => {
         const post = work.posts.find((item) => item.platform === key);
         return post ? `<td>${cell(post)}</td>` : '<td class="na">暂无数据</td>';
       }).join("")}${comparePlatform ? "" : `<td><b>${fmt(sum(scopedPosts, totalMetric))}</b></td>`}</tr>`;
@@ -1694,7 +2076,7 @@ function renderCompare(page = 1) {
   });
 }
 
-/* ---------- 单条诊断 ---------- */
+/* ---------- 发布详情 ---------- */
 // 漏斗：按观众的观看顺序，每一步对应一类要改的东西
 const STAGES = [
   { key: "cover_click_rate", name: "点进来", sub: "封面点击率", tip: "改封面和标题：信息点前置、字更大、给出具体收益" },
@@ -1759,7 +2141,7 @@ function renderDiagnose() {
     const emptyState = document.getElementById("media-empty");
     emptyState.hidden = false;
     emptyState.textContent = from && to && from > to ? "发布时间起始日期须早于或等于截止日期" : "暂无符合筛选条件的内容";
-    document.getElementById("title").textContent = "单条诊断";
+    document.getElementById("title").textContent = "发布详情";
     document.getElementById("meta").textContent = "";
     return;
   }
@@ -1767,8 +2149,7 @@ function renderDiagnose() {
   const choice = (work) => {
     const post = selectedPost(work);
     const title = post ? post.title || post.subtitle || "无标题" : work.title || "无标题";
-    const cover = (post ? [post] : work.posts)
-      .map((item) => thumbnailUrl(item.thumbnail_url) || thumbnailUrl(item.image_urls?.[0])).find(Boolean);
+    const cover = workCover(post ? [post] : work.posts);
     const thumbnail = `<span class="work-picker-thumb" aria-hidden="true"><span>无封面</span>${cover ? `<img src="${esc(cover)}" alt="">` : ""}</span>`;
     return { title, thumbnail };
   };
@@ -1781,11 +2162,9 @@ function renderDiagnose() {
   const post = selectedPost(selected);
   const w = post ? { ...selected, title: post.title || post.subtitle || "无标题",
     first_post_time: post.post_time, duration_sec: post.duration_sec, posts: [post] } : selected;
-  // 流量来源、观众画像、播放趋势只有国内平台提供，海外平台不展示这三块
-  const insightPosts = w.posts.filter((item) => DOMESTIC_PLATFORMS.has(item.platform));
-  const showInsights = insightPosts.length > 0;
+  const insightPosts = [];
   for (const id of ["d-sources-block", "d-audience-block", "d-trend-block"])
-    document.getElementById(id).hidden = !showInsights;
+    document.getElementById(id).hidden = true;
   document.getElementById("title").textContent = short(w.title, 40);
   document.getElementById("meta").textContent = `${post ? "发布于" : "首发于"} ${dt(w.first_post_time)}${w.duration_sec ? " · 时长 " + fmt(w.duration_sec) + " 秒" : ""} · ${post ? PF[platform] : "发到 " + w.posts.length + " 个平台"}`;
   const tags = [...new Set(w.posts.flatMap((p) => (p.tags || "").split(",").filter(Boolean)))];
@@ -1806,31 +2185,6 @@ function renderDiagnose() {
       ${subtitle ? field(heading && post.platform === "tiktok" ? "副标题" : "正文", subtitle) : ""}</div></section>`;
   }).join("");
   bindImagePreviews(copy);
-  document.getElementById("d-funnels").innerHTML = w.posts.map(funnelCard).join("");
-
-  // 留存曲线：一张图，各平台一条线，抖音同类平均用虚线
-  const withRet = w.posts.filter((p) => p.retention.length > 1);
-  const drops = document.getElementById("d-drops");
-  if (!withRet.length) { empty("c-d-ret", "平台还没出这条的留存数据（通常发布次日更新）"); drops.innerHTML = ""; }
-  else {
-    const b = base();
-    const series = withRet.map((p) => ({ name: PF[p.platform], type: "line", data: p.retention, showSymbol: p.retention.length < 12, symbolSize: 8,
-      lineStyle: { width: 2, color: pcol(p.platform) }, itemStyle: { color: pcol(p.platform), borderColor: css("--inner"), borderWidth: 2 } }));
-    withRet.filter((p) => p.benchmark.length).forEach((p) => series.push({ name: "抖音同类作者平均", type: "line", data: p.benchmark, showSymbol: false,
-      lineStyle: { width: 1.5, type: "dashed", color: css("--text-muted") }, itemStyle: { color: css("--text-muted") } }));
-    draw("c-d-ret", { ...b,
-      tooltip: { ...b.tooltip, valueFormatter: (v) => fmt(v, 1) + "%" },
-      xAxis: { ...b.xAxis, type: "value", name: "秒", nameTextStyle: { color: css("--text-muted") }, max: Math.max(...withRet.map((p) => p.retention.at(-1)[0])) },
-      yAxis: { ...b.yAxis, type: "value", max: 100, axisLabel: { color: css("--text-muted"), formatter: "{value}%" } },
-      series });
-    drops.innerHTML = withRet.map((p) => {
-      const r = p.retention, d = r.slice(1).map((x, i) => [r[i][0], x[0], r[i][1] - x[1], (r[i][1] - x[1]) / Math.max(1, x[0] - r[i][0])]);
-      const top = d.sort((a, b) => b[3] - a[3]).slice(0, 2);
-      const at5 = r.find((x) => x[0] === 5)?.[1];
-      return `<li>${pfTag(p.platform)}：${top.map(([a, b2, v]) => `<b>${a}→${b2}s</b> 掉 ${fmt(v, 1)} 个点`).join("，")}${at5 != null ? `；第 5 秒还剩 <b>${fmt(at5, 0)}%</b>` : ""}</li>`;
-    }).join("");
-  }
-
   document.getElementById("d-sources").innerHTML = insightPosts.map((p) => `<section class="card span-4"><div class="card-head">${pfTag(p.platform)}<p>观看来源占比</p></div><div class="panel"><div class="chart" id="c-src-${p.platform}" style="height:220px"></div></div></section>`).join("");
   insightPosts.forEach((p) => hbar(`c-src-${p.platform}`, p.sources, pcol(p.platform)));
   const dims = [["gender", "性别"], ["age", "年龄"], ["city", "地域"]];
@@ -1866,11 +2220,16 @@ const publicationExamples = [
   ["tiktok", "2026-12-03", "A tiny stop-motion test", "Open with the finished loop, then show the three frames that sell the movement.", "instagram:DgJdXzslPVu"],
   ["instagram", "2026-12-04", "Notes from a winter shoot", "Share the cover, close-ups, and color palette as a swipe-through post.", "instagram:DgG28zZF61U"],
   ["x", "2026-12-05", "Five details worth keeping", "Share five crops from the final image and ask which one should become a full shot.", "x:2125063430629708113"],
-].map(([platform, date, title, copy, coverWork]) => {
-  const posts = allWorks.find((work) => work.work_id === coverWork)?.posts || [];
-  const cover = thumbnailUrl(posts.find((post) => post.platform === platform)?.thumbnail_url)
-    || posts.map((post) => thumbnailUrl(post.thumbnail_url)).find(Boolean);
-  return { platform, date, title, copy, cover, example: true };
+  ["xhs", "2026-12-06", "复古人像配色笔记", "展示人像细节、配色与创作提示词。", "xhs:6b0c4c180000000016019d16", "frank"],
+  ["xhs", "2026-12-07", "猫猫表情创作合集", "展示不同表情，并附上创作步骤。", "xhs:6b09313d000000002b02a443", "zhangya"],
+  ["channels", "2026-12-08", "一句话生成分镜", "展示从创意描述到分镜画面的过程。", "channels:sph:A9hMfmWoZi", "zhangya"],
+].map(([platform, date, title, copy, coverWork, member]) => {
+  const posts = allWorks.find((work) => work.work_id === coverWork || work.posts.some((post) => `${post.platform}:${post.post_id}` === coverWork))?.posts || [];
+  const cover = workCover(posts);
+  const alt = platform === "xhs" || Boolean(member);
+  const media = ["douyin", "channels"].includes(platform) || title === "A tiny stop-motion test" ? "video" : "image";
+  return { platform, date, title, copy, cover, media, accountType: alt ? "alt" : "official",
+    member: alt ? member || "wusiyuan" : "", example: true };
 });
 
 const pendingList = document.getElementById("pending-list");
@@ -1887,35 +2246,25 @@ const publicationPlatform = document.getElementById("publication-platform");
 publicationPlatform.replaceChildren(...PKEYS.map((key) => new Option(PF[key], key)));
 const publicationMedia = document.getElementById("publication-media");
 const publicationState = document.getElementById("publication-state");
-const publicationHomeField = document.getElementById("publication-home-field");
-const publicationAccountField = document.getElementById("publication-account-field");
-const publicationHomeLabel = document.getElementById("publication-home-label");
-const publicationAccountLabel = document.getElementById("publication-account-label");
-const publicationMemberHint = document.getElementById("publication-member-hint");
+const publicationAccountType = document.getElementById("publication-account-type");
+const publicationMemberField = document.getElementById("publication-member-field");
+const publicationMember = document.getElementById("publication-member");
+publicationMember.replaceChildren(new Option("请选择发布人", ""), ...MEMBER_CONFIG.members.map((member) => new Option(member.name, member.id)));
 const publicationPublishedFields = document.getElementById("publication-published-fields");
-const publicationHomeInput = publicationHomeField.querySelector("input");
-const publicationAccountInput = publicationAccountField.querySelector("input");
-// 国内平台靠账号主页绑定成员，海外平台填官方账号名；已发布才补内容链接和发布时间
 function syncPublicationFields() {
-  const domestic = DOMESTIC_PLATFORMS.has(publicationPlatform.value);
-  const withMember = accountType === "alt"; // 成员只属于马甲号
-  publicationHomeLabel.textContent = domestic ? (withMember ? "账号主页（绑定成员）" : "账号主页（必填）") : "账号主页（选填）";
-  publicationAccountLabel.textContent = domestic ? "账号名（选填）" : "官方账号名（必填）";
-  publicationHomeInput.required = domestic;
-  publicationAccountInput.required = !domestic;
+  const alt = publicationAccountType.value === "alt";
+  publicationMemberField.hidden = !alt;
+  publicationMember.required = alt;
   publicationPublishedFields.hidden = (activeTab(publicationState) || "pending") !== "published";
-  const home = publicationHomeInput.value.trim();
-  const owner = withMember ? memberByHome(home) : "";
-  publicationMemberHint.textContent = owner ? `归属成员：${memberName(owner)}`
-    : withMember && home && domestic ? "这个账号主页还没绑定成员，不会计入任何人的业绩" : "";
 }
+publicationAccountType.addEventListener("change", syncPublicationFields);
 bindTabs(publicationMedia, (value) => { publicationForm.elements.media.value = value; });
 bindTabs(publicationState, (value) => {
   publicationForm.elements.state.value = value;
   syncPublicationFields();
 });
 publicationPlatform.addEventListener("change", syncPublicationFields);
-publicationHomeInput.addEventListener("input", syncPublicationFields);
+
 
 /* ---------- 封面：本地上传图片 / 视频 ---------- */
 const COVER_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
@@ -2099,6 +2448,9 @@ async function hydratePendingCovers(container) {
 
 document.getElementById("publication-add").addEventListener("click", () => {
   publicationForm.reset();
+  publicationMember.replaceChildren(new Option("请选择发布人", ""), ...MEMBER_CONFIG.members.map((member) => new Option(member.name, member.id)));
+  publicationAccountType.value = accountType;
+  publicationMember.value = memberFilter || "";
   clearCover();
   publicationCalendar.close();
   publicationCalendar.refresh();
@@ -2127,8 +2479,8 @@ publicationForm.addEventListener("submit", async (event) => {
   const entry = { id: crypto.randomUUID(), title, platform, date: fields.get("date"),
     copy: String(fields.get("copy") || "").trim(),
     media: String(fields.get("media") || "video"),
-    home: String(fields.get("home") || "").trim(),
-    account: String(fields.get("account") || "").trim(),
+    accountType: publicationAccountType.value,
+    member: publicationAccountType.value === "alt" ? publicationMember.value : "",
     link: published ? String(fields.get("link") || "").trim() : "",
     publishTime: published ? String(fields.get("publishTime") || "") : "",
     covers: [] };
@@ -2168,6 +2520,7 @@ publicationForm.addEventListener("submit", async (event) => {
   }
   clearCover();
   publicationDialog.close();
+  if (entry.accountType !== accountType) accountSelect.querySelector(`[data-value="${entry.accountType}"]`).click();
   if (state !== "pending") publicationStatusTabs.querySelector(`[data-status="${state}"]`)?.click();
   if (pendingPlatformFilter && pendingPlatformFilter !== platform) {
     pendingPlatformTabs.querySelector(`[data-platform="${platform}"]`).click();
@@ -2244,7 +2597,8 @@ function renderPending() {
       (states[entry?.id]?.status || (hidden.has(entry?.id) ? "deleted" : "pending")) === publicationStatus)
       .filter((entry) => entry && Object.hasOwn(PF, entry.platform) &&
         (!pendingPlatformFilter || entry.platform === pendingPlatformFilter) &&
-        (!memberFilter || memberByHome(entry.home) === memberFilter))
+        (entry.accountType ? entry.accountType === accountType : true) &&
+        (!memberFilter || (entry.member || memberByHome(entry.home)) === memberFilter))
       .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
     pendingStatus.textContent = "";
     pendingList.innerHTML = entries.map((entry) => {
@@ -2254,11 +2608,11 @@ function renderPending() {
       const coverMarkup = covers.length ? `<div class="pending-covers">${covers.map((item) => item.coverId
         ? `<span class="pending-cover" data-cover-id="${esc(item.coverId)}" data-cover-type="${esc(item.type || "video")}"></span>`
         : item.type === "video" ? videoButton(item.cover) : imageButton(item.cover)).join("")}</div>` : "";
-      const owner = accountType === "alt" ? memberByHome(entry.home) : "";
+      const owner = accountType === "alt" ? entry.member || memberByHome(entry.home) : "";
       const meta = [
         entry.media === "image" ? "图文" : entry.media === "video" ? "视频" : "",
         entry.account ? `账号 ${entry.account}` : "",
-        owner ? `归属 ${memberName(owner)}` : accountType === "alt" && entry.home ? "未绑定成员" : "",
+        owner ? `发布人 ${memberName(owner)}` : "",
         entry.publishTime ? `发布于 ${entry.publishTime}` : "",
       ].filter(Boolean);
       const metaMarkup = meta.length || entry.link
@@ -2304,6 +2658,7 @@ const TITLES = { overview: "全平台总览", compare: "作品对比", diagnose:
 function route() {
   const hashView = location.hash.slice(1).split("?")[0];
   const view = Object.hasOwn(TITLES, hashView) ? hashView : "overview";
+  memberDisplay.hidden = view !== "overview";
   const hasWorks = D.works.length > 0;
   const canShowView = hasWorks || ["overview", "compare", "pending"].includes(view);
   mediaSelect.hidden = view === "pending";
@@ -2325,7 +2680,7 @@ function route() {
     document.getElementById("title").textContent = TITLES.pending;
     document.getElementById("meta").textContent = "";
   } else if (!hasWorks || view !== "diagnose") {
-    document.getElementById("title").textContent = mediaName + " · " + (TITLES[view] || "单条诊断");
+    document.getElementById("title").textContent = mediaName + " · " + (TITLES[view] || "发布详情");
     document.getElementById("meta").textContent = `数据更新于 ${dt(D.generated_at)}`;
   }
   if (!canShowView) return;
@@ -2351,6 +2706,10 @@ function applyFilters() {
   setTab(accountSelect, accountType);
   renderMemberBar();
   followerHistory = followersFor(accountType);
+  if (accountType === "alt" && memberFilter) {
+    followerHistory = D.member_followers?.[memberFilter] || Object.fromEntries(Object.entries(followerHistory)
+      .filter(([platform]) => platformFollowerMember(platform) === memberFilter));
+  }
   document.body.classList.toggle("image-view", mediaType === "image");
   D.works = allWorks.flatMap((work) => {
     const filtered = work.posts.filter((post) =>

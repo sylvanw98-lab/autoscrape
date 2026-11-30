@@ -9,9 +9,12 @@ import re
 import sqlite3
 import statistics
 import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from difflib import SequenceMatcher
 from pathlib import Path
 from image_match import fingerprints, image_distance
+from media_cache import cache_post_images
 
 ROOT = Path(__file__).resolve().parent
 RAW = ROOT / "data" / "raw"
@@ -24,10 +27,19 @@ COLLECTIONS = ROOT.parent / "Platform_traffic" / "outputs" / "local"
 PLATFORMS = {"xhs": "小红书", "douyin": "抖音", "channels": "视频号", **{key: name for name, key in OVERSEAS.items()}}
 ACCOUNT_TYPES = ("official", "alt")
 ACCOUNT_LABELS = {"official": "官方号", "alt": "马甲号"}
+OWNERSHIP_FILE = ROOT / "data" / "account-ownership.json"
+ACCOUNT_OWNERSHIP = json.loads(OWNERSHIP_FILE.read_text()) if OWNERSHIP_FILE.exists() else {}
+
+
+def account_owner(account_type, platform):
+    return ACCOUNT_OWNERSHIP.get(f"{account_type}.{platform}", {})
+
 SNAP_COLS = ["impressions", "views", "cover_click_rate", "likes", "comments", "collects", "shares", "new_fans",
              "avg_view_sec", "finish_rate", "finish5s_rate", "exit2s_rate", "profile_visits"]
 
 SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS member_posts (platform TEXT, post_id TEXT, member TEXT, account_home TEXT, account_name TEXT, PRIMARY KEY(platform, post_id));
+CREATE TABLE IF NOT EXISTS member_followers (member TEXT, platform TEXT, fetched_at INTEGER, followers INTEGER, PRIMARY KEY(member, platform, fetched_at));
 CREATE TABLE IF NOT EXISTS posts (platform TEXT, post_id TEXT, account_type TEXT NOT NULL DEFAULT 'official', title TEXT, post_time INTEGER, duration_sec REAL, tags TEXT, media_type TEXT, thumbnail_url TEXT, subtitle TEXT, image_urls TEXT, post_url TEXT,
   PRIMARY KEY (platform, post_id));
 CREATE TABLE IF NOT EXISTS snapshots (platform TEXT, post_id TEXT, fetched_at INTEGER, {", ".join(c + " REAL" for c in SNAP_COLS)},
@@ -100,10 +112,11 @@ def migrate(con):
 
 
 def put_post(con, p, pid, title, post_time, duration, tags, snap, fetched_at, retention=(), benchmark=(), sources=(), audience=None, trends=(), media_type=None, thumbnail_url=None, subtitle=None, image_urls=None, post_url=None, account_type="official"):
+    account_type = account_owner(account_type, p).get("account_type", account_type)
     con.execute("""INSERT INTO posts (platform, post_id, account_type, title, post_time, duration_sec, tags, media_type, thumbnail_url, subtitle, image_urls, post_url)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(platform, post_id) DO UPDATE SET title=excluded.title, post_time=excluded.post_time,
-                   duration_sec=excluded.duration_sec, tags=excluded.tags,
+                   duration_sec=excluded.duration_sec, tags=excluded.tags, account_type=excluded.account_type,
                    media_type=coalesce(excluded.media_type, posts.media_type),
                    thumbnail_url=coalesce(excluded.thumbnail_url, posts.thumbnail_url),
                    subtitle=coalesce(excluded.subtitle, posts.subtitle),
@@ -264,6 +277,7 @@ def ingest_channels(con, account_type, base):
 
 def ingest_followers(con):
     def save(account_type, platform, fetched_at, followers):
+        account_type = account_owner(account_type, platform).get("account_type", account_type)
         if account_type in ACCOUNT_TYPES and platform in PLATFORMS and type(fetched_at) is int and type(followers) is int and followers >= 0:
             con.execute("INSERT OR REPLACE INTO follower_snapshots VALUES (?,?,?,?)",
                         (account_type, platform, fetched_at, followers))
@@ -334,6 +348,52 @@ def norm_title(t):
     return re.sub(r"[^\w一-鿿]", "", t).lower()
 
 
+def member_publication_date(post, fetched_at):
+    if post.get("publishedAt"):
+        return post["publishedAt"], "minute", None
+    text = post.get("publishedText", "")
+    if not text:
+        return None, None, None
+    now = datetime.fromtimestamp(fetched_at / 1000, ZoneInfo("Asia/Shanghai"))
+    relative = re.search(r"(今天|昨天|前天|\d+天前)", text)
+    if relative:
+        word = relative[1]
+        days = {"今天": 0, "昨天": 1, "前天": 2}.get(word)
+        if days is None:
+            days = int(re.search(r"\d+", word)[0])
+        date = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        match = re.search(r"(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})", text)
+        if not match:
+            return None, None, None
+        year, month, day = match.groups()
+        date = now.replace(year=int(year or now.year), month=int(month), day=int(day), hour=0, minute=0, second=0, microsecond=0)
+        if not year and date > now:
+            date = date.replace(year=date.year - 1)
+    clock = re.search(r"(\d{1,2}):(\d{2})", text)
+    if clock:
+        date = date.replace(hour=int(clock[1]), minute=int(clock[2]))
+    stamp = int(date.timestamp() * 1000)
+    return (None, None, stamp) if "编辑于" in text else (stamp, "minute" if clock else "day", None)
+
+
+def ingest_member_profiles(con):
+    for path in (RAW / "members").glob("*.json"):
+        record = load(path)
+        member, account = record["member"], record["account"]
+        platform = record.get("platform", "xhs")
+        stamp = record["fetchedAt"]
+        if type(account.get("followers")) is int:
+            con.execute("INSERT OR REPLACE INTO member_followers VALUES (?,?,?,?)", (member, platform, stamp, account["followers"]))
+        for post in record["posts"]:
+            published, _, _ = member_publication_date(post, stamp)
+            put_post(con, platform, post["id"], post.get("title"), published, None, "",
+                     {"likes": post.get("likes"), "comments": post.get("comments"), "collects": post.get("saves"), "shares": post.get("shares")}, stamp,
+                     media_type=post.get("mediaType"), thumbnail_url=post.get("thumbnailUrl"), subtitle=post.get("subtitle"),
+                     image_urls=post.get("imageUrls"), post_url=post.get("url"), account_type="alt")
+            con.execute("INSERT OR REPLACE INTO member_posts VALUES (?,?,?,?,?)", (platform, post["id"], member, account.get("home", ""), account["name"]))
+
+
 def group_works(posts):
     """按封面图配对图文，按标题和时长配对相近日期发布的视频。"""
     override = load(OVERRIDE) if OVERRIDE.exists() else {}
@@ -381,8 +441,15 @@ def export(con):
     posts = q(f"SELECT * FROM posts WHERE platform IN ({','.join('?' for _ in PLATFORMS)})", *PLATFORMS)
     excluded = excluded_posts()
     posts = [post for post in posts if f"{post['platform']}:{post['post_id']}" not in excluded]
+    publication_dates = {post["id"]: member_publication_date(post, record["fetchedAt"])
+                         for path in (RAW / "members").glob("*.json") for record in [load(path)] for post in record["posts"]}
     for p in posts:
         p["account_type"] = p.get("account_type") or "official"
+        p["member"] = account_owner(p["account_type"], p["platform"]).get("member", "")
+        ownership = q("SELECT member, account_home, account_name FROM member_posts WHERE platform=? AND post_id=?", p["platform"], p["post_id"])
+        if ownership:
+            p.update(ownership[0])
+            _, p["post_time_precision"], p["edited_at"] = publication_dates.get(p["post_id"], (None, None, None))
         k = (p["platform"], p["post_id"])
         p["image_urls"] = json.loads(p["image_urls"]) if p["image_urls"] else []
         p["latest"] = (q("SELECT * FROM snapshots WHERE platform=? AND post_id=? ORDER BY fetched_at DESC LIMIT 1", *k) or [{}])[0]
@@ -437,11 +504,28 @@ def export(con):
     followers = {account_type: {
         platform: q("SELECT fetched_at, followers FROM follower_snapshots WHERE account_type=? AND platform=? ORDER BY fetched_at", account_type, platform)
         for platform in PLATFORMS} for account_type in ACCOUNT_TYPES}
+    member_followers = {}
+    for row in q("SELECT * FROM member_followers ORDER BY fetched_at"):
+        member_followers.setdefault(row["member"], {}).setdefault(row["platform"], []).append({"fetched_at": row["fetched_at"], "followers": row["followers"]})
+    for key, owner in ACCOUNT_OWNERSHIP.items():
+        kind, platform = key.split(".")
+        if kind == "alt" and owner.get("member"):
+            member_followers.setdefault(owner["member"], {}).setdefault(platform, followers["alt"][platform])
+    for platform in PLATFORMS:
+        histories = [data[platform] for data in member_followers.values() if data.get(platform)]
+        if histories:
+            latest = {}
+            aggregate = []
+            for stamp, index, value in sorted((point["fetched_at"], index, point["followers"]) for index, history in enumerate(histories) for point in history):
+                latest[index] = value
+                aggregate.append({"fetched_at": stamp, "followers": sum(latest.values())})
+            followers["alt"][platform] = aggregate
     out = {"generated_at": int(time.time() * 1000), "platforms": PLATFORMS, "accounts": ACCOUNT_LABELS, "baseline": baseline,
-           "followers": followers, "works": works}
+           "followers": followers, "member_followers": member_followers, "works": works}
     dashboard_dir = ROOT / "dashboard"
     if not dashboard_dir.exists():
         dashboard_dir.mkdir()
+    cache_post_images(posts, dashboard_dir)
     (dashboard_dir / "data.js").write_text("window.VIDEO_DATA = " + json.dumps(out, ensure_ascii=False) + ";\n", encoding="utf-8")
     # 上传到网站数据库用的同一份数据（update.py 读它）
     (ROOT / "data" / "video_data.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
@@ -463,6 +547,7 @@ if __name__ == "__main__":
                 ingest_channels(con, account_type, base)
         ingest_overseas(con)
         ingest_followers(con)
+        ingest_member_profiles(con)
     out = export(con)
     posts = [p for w in out["works"] for p in w["posts"]]
     # 自检：同一个作品里每个平台最多一条，且不跨账号类型

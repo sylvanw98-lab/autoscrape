@@ -6,6 +6,7 @@ data/
 config.env
 **/config.env
 dashboard/data.js
+dashboard/media/
 **/dashboard/data.js
 **/outputs/
 **/node_modules/
