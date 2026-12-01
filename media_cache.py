@@ -1,6 +1,7 @@
 """将作品图片保存到看板目录，导出同源地址"""
 import hashlib
 import io
+import json
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, parse_qs
 from urllib.request import Request, urlopen
@@ -11,6 +12,13 @@ from PIL import Image
 def cache_post_images(posts, dashboard):
     directory = dashboard / "media"
     directory.mkdir(parents=True, exist_ok=True)
+    manifest_path = directory / "posts.json"
+    try:
+        saved_posts = json.loads(manifest_path.read_text())
+    except (OSError, ValueError):
+        saved_posts = {}
+    def available(url):
+        return isinstance(url, str) and url.startswith("/media/") and (dashboard / url.lstrip("/")).is_file()
     urls = {url for post in posts for url in [post.get("thumbnail_url"), *post.get("image_urls", [])]
             if isinstance(url, str) and url.startswith(("http://", "https://"))}
 
@@ -49,3 +57,15 @@ def cache_post_images(posts, dashboard):
     for post in posts:
         post["thumbnail_url"] = mapping.get(post.get("thumbnail_url"), post.get("thumbnail_url"))
         post["image_urls"] = [mapping.get(url, url) for url in post.get("image_urls", [])]
+
+        identity = f"{post.get('account_type', 'official')}:{post['platform']}:{post['post_id']}"
+        previous = saved_posts.get(identity, {})
+        if not available(post.get("thumbnail_url")) and available(previous.get("thumbnail_url")):
+            post["thumbnail_url"] = previous["thumbnail_url"]
+        images = post["image_urls"]
+        old_images = previous.get("image_urls", [])
+        post["image_urls"] = [url if available(url) else old_images[index]
+                              if index < len(old_images) and available(old_images[index]) else url
+                              for index, url in enumerate(images)] if images else old_images
+        saved_posts[identity] = {"thumbnail_url": post.get("thumbnail_url"), "image_urls": post["image_urls"]}
+    manifest_path.write_text(json.dumps(saved_posts, ensure_ascii=False, indent=2))

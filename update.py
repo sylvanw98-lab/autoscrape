@@ -2,7 +2,7 @@
 
 运行：Mac `python3 update.py`，Windows `py update.py`。
 个人设置写在 config.env（不进 Git，参考 config.example.env）；不配置就只在本地更新，用 preview 看。
-默认采集官方号；采集马甲号时先在 ego lite 切换到马甲号登录，再在 config.env 设 ACCOUNT_TYPE="alt"。
+默认采集官方号；采集员工号时先在 ego lite 切换到员工号登录，再在 config.env 设 ACCOUNT_TYPE="alt"。
 某个平台抓失败（多半是登录过期）不影响其他平台，照样入库和上传，最后以退出码 2 结束，好让定时任务知道要提醒。
 """
 import json
@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FETCHERS = [("fetch.mjs", "小红书", "xhs"), ("fetch_douyin.mjs", "抖音", "douyin"),
             ("fetch_channels.mjs", "视频号", "channels")]
-ACCOUNT_LABELS = {"official": "官方号", "alt": "马甲号"}
+ACCOUNT_LABELS = {"official": "官方号", "alt": "员工号"}
 
 
 def load_config():
@@ -54,7 +54,7 @@ def main():
 
     account_type = (cfg.get("ACCOUNT_TYPE") or "official").strip().lower()
     if account_type not in ACCOUNT_LABELS:
-        print(f"ACCOUNT_TYPE 只能是 official（官方号）或 alt（马甲号），当前是 {account_type}")
+        print(f"ACCOUNT_TYPE 只能是 official（官方号）或 alt（员工号），当前是 {account_type}")
         return 1
     print(f"本次采集账号类型：{ACCOUNT_LABELS[account_type]}")
 

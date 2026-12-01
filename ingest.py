@@ -24,9 +24,9 @@ OVERRIDE = ROOT / "data" / "works_override.json"
 
 OVERSEAS = {"TikTok": "tiktok", "Instagram": "instagram", "YouTube": "youtube", "X": "x"}
 COLLECTIONS = ROOT.parent / "Platform_traffic" / "outputs" / "local"
-PLATFORMS = {"xhs": "小红书", "douyin": "抖音", "channels": "视频号", **{key: name for name, key in OVERSEAS.items()}}
+PLATFORMS = {"xhs": "小红书", "douyin": "抖音", "channels": "视频号", "kuaishou": "快手", **{key: name for name, key in OVERSEAS.items()}}
 ACCOUNT_TYPES = ("official", "alt")
-ACCOUNT_LABELS = {"official": "官方号", "alt": "马甲号"}
+ACCOUNT_LABELS = {"official": "官方号", "alt": "员工号"}
 OWNERSHIP_FILE = ROOT / "data" / "account-ownership.json"
 ACCOUNT_OWNERSHIP = json.loads(OWNERSHIP_FILE.read_text()) if OWNERSHIP_FILE.exists() else {}
 
