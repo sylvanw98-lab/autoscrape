@@ -4,7 +4,7 @@ const fs = await import("node:fs/promises");
 const RAW = ROOT + "data/raw/" + ACCOUNT_TYPE + "/douyin/"; // ROOT / ACCOUNT_TYPE 由 update.py 在脚本开头注入
 await fs.mkdir(RAW, { recursive: true });
 
-const task = await taskSpace("multi-platform video data");
+const task = await taskSpace(TASK_SPACE);
 const page = task.page("p1");
 await captureFollowers(page, fs, ROOT, PLATFORM);
 await page.cdp("Network.enable", {});

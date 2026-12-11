@@ -4,14 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>作品数据分析</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script>
+const embedParam = new URLSearchParams(location.search).get("embed");
+const dashboardEmbed = ["overview", "compare", "pending"].includes(embedParam) ? embedParam : "";
+if (dashboardEmbed) document.documentElement.dataset.dashboardEmbed = dashboardEmbed;
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js" integrity="sha384-o5uz97et3bErHvpKfD4Jz4n0JfhJDWABFuF4NP+iEEDxE1VwMWJ19QGR0lqFZnr6" crossorigin="anonymous"></script>
 <script>document.write('<script src="data.js?v=' + Date.now() + '"><\/script>');</script>
 <script>
 // 版本自检：浏览器可能缓存了旧的 index.html，导致"改了没生效"。
 // 每次改动 index.html 时把 LOCAL 的值改成新的时间戳；页面启动时向服务器要一份，
 // 发现服务器上的版本比自己新，就带上版本参数重载一次。
 (function () {
-  var LOCAL = "2026-11-30T19:52-386e1f0d";
+  if (dashboardEmbed) return;
+  var LOCAL = "2026-12-07T18:35-581195ab";
   var KEY = "vdd-build";
   try {
     localStorage.setItem(KEY, LOCAL);
@@ -73,8 +79,8 @@ a { color: var(--fg); text-decoration: none; }
 
 /* 缩放 80% 后，max-width 要按 1/0.8 补偿（1240 → 1550），版式比例才和原来一致 */
 main { padding: 30px 40px 80px; max-width: 1550px; width: 100%; min-width: 0; }
-html:has(:is(#v-compare, #v-pending):not([hidden])) { scrollbar-gutter: stable; }
-main:has(> :is(#v-compare, #v-pending):not([hidden])) { max-width: none; padding-inline: clamp(16px, 2vw, 32px); }
+html:not([data-dashboard-embed]):has(:is(#v-compare, #v-pending):not([hidden])) { scrollbar-gutter: stable; }
+html:not([data-dashboard-embed]) main:has(> :is(#v-compare, #v-pending):not([hidden])) { max-width: none; padding-inline: clamp(16px, 2vw, 32px); }
 .compare-view-tabs { margin: 0; }
 #v-compare :is(#compare-table-options, #compare-trend-panel, #compare-trend-work)[hidden] { display: none; }
 .compare-trend-head, .compare-trend-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
@@ -207,7 +213,8 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: #fafbf9; }
 tr.sel td { background: var(--mint-bg) !important; }
 tbody tr[data-video=true] { cursor: pointer; }
-.table-panel { padding: 0; overflow-x: auto; }
+.table-panel { padding: 0; overflow: hidden; }
+.compare-table-scroll { overflow-x: auto; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 500; background: var(--line); color: var(--muted); }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .chip.video { background: var(--mint-bg); color: var(--green); }
@@ -352,7 +359,6 @@ section[id], h2[id] { scroll-margin-top: 20px; }
 .pending-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .pending-link:hover { color: var(--ink); }
 .pending-entry-title { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-.publication-example { margin-inline-start: 4px; border-radius: 99px; padding: 2px 6px; font-size: 11px; color: var(--muted); background: var(--card); }
 .work-description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .work-gallery { display: flex; flex-wrap: wrap; gap: 8px; }
 .work-gallery-source { display: block; margin: 3px 0 8px; color: var(--dim); font-size: 11px; }
@@ -512,6 +518,8 @@ td.na { color: var(--dim); }
 .image-view [data-video], #media-empty[hidden] { display: none; }
 /* 成员维度：四页共用的成员筛选条 */
 .member-bar { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; flex-wrap: wrap; }
+.page-tabs > .member-bar { max-width: 100%; min-width: 0; margin: 0 0 0 auto; flex-wrap: nowrap; }
+.page-tabs #member-select { min-width: 0; }
 .member-bar-label { font-size: 12px; color: var(--dim); flex: none; }
 .member-bar .tab-group { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 .member-bar .tab-group button { white-space: nowrap; }
@@ -604,6 +612,11 @@ main:has(> #v-overview:not([hidden])) { max-width: none; }
 
 
 #ov-stats .overview-account-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.work-text-preview { max-width: 260px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; margin-bottom: 10px; }
+html[data-dashboard-embed] body { background: transparent; }
+html[data-dashboard-embed] .shell { display: block; min-height: 0; }
+html[data-dashboard-embed] .side { display: none; }
+html[data-dashboard-embed] .shell > main { max-width: none; padding: 16px 16px 18px; }
 </style>
 </head>
 <body>
@@ -631,6 +644,7 @@ main:has(> #v-overview:not([hidden])) { max-width: none; }
         <button type="button" data-value="alt" aria-pressed="false">员工号</button>
       </div>
       <div class="tab-group media-select" id="media-select" role="group" aria-label="内容类型">
+        <button type="button" data-value="all" aria-pressed="false">全部</button>
         <button type="button" data-value="video" aria-pressed="true">视频</button>
         <button type="button" data-value="image" aria-pressed="false">图文</button>
       </div>
@@ -732,7 +746,9 @@ main:has(> #v-overview:not([hidden])) { max-width: none; }
         </div>
       </div>
       <div id="compare-data-panel">
-        <div class="panel table-panel"><table id="t-compare"></table></div>
+        <div class="panel table-panel">
+          <div class="compare-table-scroll" role="region" aria-label="作品对比表格" tabindex="0"><table id="t-compare"></table></div>
+        </div>
         <nav class="compare-pagination" id="compare-pagination" aria-label="作品分页" hidden>
           <span id="compare-page-count" aria-live="polite"></span>
           <div>
@@ -915,7 +931,6 @@ const accountSelect = document.getElementById("account-select");
 const ACCOUNT_LABELS = { official: "官方号", alt: "员工号", ...(D.accounts || {}) };
 let mediaType, mediaName, accountType, posts;
 const PKEYS = Object.keys(PF);
-const DOMESTIC_PLATFORMS = new Set(["xhs", "douyin", "channels", "kuaishou", "bilibili"]);
 const platformIcon = Object.fromEntries(PKEYS.map((key) =>
   [PF[key], new URL("platform-icons/" + (key === "xhs" ? "xiaohongshu.svg?style=red" : key + ".svg"), document.baseURI).href]));
 function platformLegend(names, settings) {
@@ -975,9 +990,8 @@ function memberOf(post) {
   return "";
 }
 const memberName = (id) => MEMBER_CONFIG.members.find((member) => member.id === id)?.name || "";
-// 官方号与海外号不计入成员业绩，只有员工号在国内平台的发布参与排行
 const countsForPerformance = (post) =>
-  (post.account_type || "official") === "alt" && DOMESTIC_PLATFORMS.has(post.platform);
+  post.account_type === "alt" && Object.hasOwn(PF, post.platform);
 // 归一化求和：每项除以全体最大值（0–1）再乘权重
 function normalizedScore(totals, max) {
   return SCORE_METRICS.reduce((sum, [key]) => {
@@ -987,7 +1001,7 @@ function normalizedScore(totals, max) {
 }
 function memberRanking() {
   const scope = allWorks.flatMap((work) => work.posts)
-    .filter((post) => post.media_type === mediaType && countsForPerformance(post));
+    .filter((post) => (mediaType === "all" || post.media_type === mediaType) && countsForPerformance(post));
   const rows = MEMBER_CONFIG.members.map((member) => {
     const own = scope.filter((post) => (post.member || memberOf(post)) === member.id);
     return { member, count: own.length, totals: Object.fromEntries(SCORE_METRICS.map(([key]) => [key, scoreTotal(own, key)])) };
@@ -1020,11 +1034,11 @@ function renderMemberRank() {
   // 排行也是成员维度，只在员工号视图出现
   title.hidden = card.hidden = accountType !== "alt" || Boolean(memberFilter) || MEMBER_CONFIG.members.length === 0;
   if (card.hidden) return;
-  document.getElementById("ov-rank-note").textContent = `满分 ${fmt(scoreMax(), 1)} · 仅统计员工号国内平台`;
+  document.getElementById("ov-rank-note").textContent = `满分 ${fmt(scoreMax(), 1)} · 统计员工号国内外平台`;
   const list = document.getElementById("ov-rank");
   const rows = memberRanking();
   if (!rows.some((row) => row.count)) {
-    list.innerHTML = `<p class="rank-empty">还没有员工号的国内平台数据。排行按成员绑定的账号主页归属，采集到数据后自动生成。</p>`;
+    list.innerHTML = `<p class="rank-empty">暂无员工号发布数据。</p>`;
     return;
   }
   const top = Math.max(...rows.map((row) => row.score), 0);
@@ -1067,19 +1081,27 @@ const fmt = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("zh-CN", 
 const pct = (v) => v == null ? "–" : fmt(v, 1) + "%";
 const sec = (v) => v == null ? "–" : fmt(v, 1) + "s";
 const dt = (ts) => ts == null ? "–" : new Date(ts).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+const publicationDay = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit" });
+const publicationClock = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" });
+function publicationDateTimeLabel(date) {
+  return `${publicationDay.format(date)} <span class="compare-date-clock">${publicationClock.format(date)}</span>`;
+}
 function publicationTimestamp(work, selected) {
   if (selected) return selected.post_time ?? selected.edited_at ?? null;
-  return work.first_post_time ?? Math.min(...work.posts.map((post) => post.post_time ?? post.edited_at).filter((stamp) => stamp != null), Infinity);
+  const stamp = work.first_post_time ?? Math.min(...work.posts.map((post) => post.post_time ?? post.edited_at).filter((stamp) => stamp != null), Infinity);
+  return Number.isFinite(stamp) ? stamp : null;
 }
 function publicationDateLabel(work, selected) {
   const stamp = publicationTimestamp(work, selected);
-  if (stamp == null || !Number.isFinite(stamp)) return "–";
+  if (!Number.isFinite(stamp)) return "–";
+  const date = new Date(stamp);
+  if (!Number.isFinite(date.getTime())) return "–";
   if (selected ? selected.post_time == null : work.first_post_time == null) {
-    return `首发未知<br><small>最后编辑时间：${dt(stamp)}</small>`;
+    return `首发未知<br><small>最后编辑时间：${(selected || work.posts.find((post) => post.edited_at === stamp))?.edited_at_approximate ? "约 " : ""}${publicationDateTimeLabel(date)}</small>`;
   }
   const post = selected || work.posts.find((item) => item.post_time === stamp);
-  if (post?.post_time != null && post.post_time_precision === "day") return new Date(stamp).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit" });
-  return dt(stamp);
+  if (post?.post_time != null && post.post_time_precision === "day") return publicationDay.format(date);
+  return publicationDateTimeLabel(date);
 }
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -1347,13 +1369,13 @@ memberDisplay.addEventListener("click", (event) => {
 
 function renderAltOperations() {
   const scope = allWorks.flatMap((work) => work.posts).filter((post) => countsForPerformance(post) &&
-    post.media_type === mediaType);
+    (mediaType === "all" || post.media_type === mediaType));
   const rows = MEMBER_CONFIG.members.map((member) => {
     const own = scope.filter((post) => memberOf(post) === member.id);
     return { member, count: own.length,
       totals: { ...Object.fromEntries(SCORE_METRICS.map(([key]) => [key, scoreTotal(own, key)])),
         followers: (() => {
-          const values = [...DOMESTIC_PLATFORMS]
+          const values = PKEYS
             .map((platform) => D.member_followers?.[member.id]?.[platform]?.at(-1)?.followers ??
               (platformFollowerMember(platform) === member.id ? followerCount(platform) : null))
             .filter((value) => value != null);
@@ -1366,16 +1388,15 @@ function renderAltOperations() {
   let pendingEntries = [];
   try { pendingEntries = publicationEntries("pending"); } catch {}
   const pendingCount = pendingEntries.length;
-  const pendingExamples = pendingEntries.filter((entry) => entry.example).length;
   const stats = [
     ["已发布数", fmt(scope.length), "已采集的平台发布记录"],
-    ["待发布数", fmt(pendingCount), `发布清单待发布记录${pendingExamples ? `，含 ${pendingExamples} 条示例` : ""}`],
+    ["待发布数", fmt(pendingCount), "发布清单待发布记录"],
     ["成员数", fmt(rows.length), `${rows.filter((row) => row.count).length} 位成员已有发布数据`],
   ];
-  const card = (title, note, content, wide = false) => `<section class="operations-card${wide ? " wide" : ""}"><h2>${title}</h2><p class="operations-note">${note}</p>${content}</section>`;
+  const card = (title, note, content, wide = false) => `<section class="operations-card${wide ? " wide" : ""}"><h2>${title}</h2>${note ? `<p class="operations-note">${note}</p>` : ""}${content}</section>`;
   const byPlatform = memberDisplayMode === "platform";
   const dimension = byPlatform ? "平台" : "成员";
-  const rankRows = byPlatform ? [...DOMESTIC_PLATFORMS].map((platform) => {
+  const rankRows = byPlatform ? PKEYS.map((platform) => {
     const own = scope.filter((post) => post.platform === platform);
     return { member: { id: platform, name: PF[platform] }, count: own.length,
       totals: { ...Object.fromEntries(SCORE_METRICS.map(([key]) => [key, scoreTotal(own, key)])), followers: followerCount(platform) } };
@@ -1413,7 +1434,7 @@ function renderAltOperations() {
       ${card(dimension + "总转发", `按${dimension}累计转发降序`, ranking("shares", "#8a7aba"))}
     </div>
     <div class="operations-grid">
-      ${card("按成员发布量", "同一作品跨平台发布分别计数", '<div class="operations-chart" id="c-ops-members"></div>')}
+      ${card("按成员发布量", "", '<div class="operations-chart" id="c-ops-members"></div>')}
     </div></div>`;
   const drawBars = (id, labels, values, colors) => {
     if (!values.some((value) => value != null)) return empty(id, "暂无曝光数据");
@@ -1427,7 +1448,28 @@ function renderAltOperations() {
       series: [{ type: "bar", barMaxWidth: 30, data: values.map((value, i) => ({ value, itemStyle: { color: colors[i % colors.length], borderRadius: [4, 4, 0, 0] } })),
         label: { show: true, position: "top", color: css("--text-secondary"), formatter: ({ value }) => value == null ? "" : fmt(value, 1) } }] });
   };
-  drawBars("c-ops-members", rows.map((row) => row.member.name), rows.map((row) => row.count), ["#8299c6"]);
+  if (mediaType === "all") {
+    const b = base();
+    const types = [["video", "视频", "#8299c6"], ["image", "图文", "#688e82"]];
+    draw("c-ops-members", { ...b,
+      legend: { top: 0, data: types.map(([, name]) => name), textStyle: { color: css("--text-secondary") } },
+      grid: { ...b.grid, top: 48, bottom: 12 },
+      tooltip: { ...b.tooltip, trigger: "axis", triggerOn: "mousemove", hideDelay: 0,
+        transitionDuration: 0, confine: true, axisPointer: { type: "shadow", animation: false },
+        formatter: (items) => `${esc(items[0]?.name || "")}<br>${items.map((item) => `${item.marker}${esc(item.seriesName)}：${fmt(item.value)}`).join("<br>")}<br>合计：${fmt(items.reduce((sum, item) => sum + item.value, 0))}` },
+      xAxis: { ...b.xAxis, type: "category", data: rows.map((row) => row.member.name), axisLabel: { ...b.xAxis.axisLabel, interval: 0 } },
+      yAxis: { ...b.yAxis, type: "value", minInterval: 1 },
+      series: types.map(([type, name, color], index) => ({
+        name, type: "bar", stack: "publications", barMaxWidth: 30,
+        data: rows.map((row) => scope.filter((post) => memberOf(post) === row.member.id && post.media_type === type).length),
+        itemStyle: { color },
+        label: { show: index === types.length - 1, position: "top", color: css("--text-secondary"),
+          formatter: ({ dataIndex }) => fmt(rows[dataIndex].count) },
+      })),
+    });
+  } else {
+    drawBars("c-ops-members", rows.map((row) => row.member.name), rows.map((row) => row.count), ["#8299c6"]);
+  }
 
 }
 
@@ -1672,7 +1714,7 @@ previewImage.addEventListener("error", () => {
 
 function thumbnailUrl(url) {
   if (typeof url !== "string") return "";
-  if (url.startsWith("/media/")) return new URL(url, location.origin).href;
+  if (url.startsWith("/media/")) return new URL(dashboardEmbed ? "/api/video-data" + url : url, location.origin).href;
   try {
     const parsed = new URL(url.startsWith("//") ? "https:" + url : url);
     return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
@@ -1883,6 +1925,12 @@ function renderCompareTrend(entries) {
   const single = activeTab(compareTrendMode) === "single";
   let metric = activeTab(compareTrendMetric);
   const period = activeTab(compareTrendPeriod);
+  const hourly = period === "hour";
+  const hourlyWindowSize = 12;
+  const now = Date.now();
+  const lastHour = hourly ? followerBucket(now, period) : null;
+  const firstHour = hourly ? shiftFollowerBucket(lastHour, period, 1 - hourlyWindowSize) : null;
+  const inRange = (timestamp) => Number.isFinite(timestamp) && (!hourly || (timestamp >= firstHour && timestamp <= now));
   const publications = single ? entries.flatMap((entry) => entry.scopedPosts.map((post) => ({
     ...entry, scopedPosts: [post], title: post.title || post.subtitle || entry.title,
     selectionId: post.platform + ":" + post.post_id,
@@ -1912,7 +1960,7 @@ function renderCompareTrend(entries) {
   const selected = single ? (current ? [current] : []) : entries.slice(0, 3);
   const scopedPosts = selected.flatMap((entry) => entry.scopedPosts);
   const hasSamples = (key) => scopedPosts.some((post) => (post.history || []).some((sample) =>
-    sample[key] != null && Number.isFinite(sample.fetched_at)));
+    sample[key] != null && inRange(sample.fetched_at)));
   const metricButtons = [...compareTrendMetric.querySelectorAll("button[data-value]")];
   for (const button of metricButtons) {
     button.disabled = !hasSamples(button.dataset.value);
@@ -1932,7 +1980,7 @@ function renderCompareTrend(entries) {
   const traces = selected.flatMap(({ work, scopedPosts }) => scopedPosts.map((post) => {
     const buckets = new Map();
     for (const sample of post.history || []) {
-      if (sample[metric] == null || !Number.isFinite(sample.fetched_at)) continue;
+      if (sample[metric] == null || !inRange(sample.fetched_at)) continue;
       buckets.set(followerBucket(sample.fetched_at, period), sample[metric]);
     }
     const platform = PF[post.platform];
@@ -1941,7 +1989,7 @@ function renderCompareTrend(entries) {
     return { platform, platformKey: post.platform, name, image, title: work.title,
       data: [...buckets].sort(([a], [b]) => a - b) };
   })).filter(({ data }) => data.length);
-  if (!traces.length) return empty("c-compare-trend", "暂无符合条件的互动采样");
+  if (!traces.length && !hourly) return empty("c-compare-trend", "暂无符合条件的互动采样");
   const dateOptions = {
     hour: { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
     day: { year: "numeric", month: "2-digit", day: "2-digit" },
@@ -1949,6 +1997,16 @@ function renderCompareTrend(entries) {
     year: { year: "numeric" },
   };
   const formatDate = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", ...dateOptions[period] });
+  const categoryAxis = hourly || period === "month" || period === "year";
+  const categories = [];
+  if (categoryAxis) {
+    const first = firstHour ?? Math.min(...traces.map(({ data }) => data[0][0]));
+    const last = lastHour ?? Math.max(...traces.map(({ data }) => data.at(-1)[0]));
+    for (let bucket = first; bucket <= last; bucket = shiftFollowerBucket(bucket, period, 1)) {
+      categories.push(formatDate.format(bucket));
+    }
+  }
+  const formatPoint = (value) => categoryAxis ? value : formatDate.format(value);
   const b = base();
   const endLabels = [];
   legend.parentElement.style.setProperty("--trend-label-height", traces.length * 48 + "px");
@@ -1994,17 +2052,20 @@ function renderCompareTrend(entries) {
       charts["c-compare-trend"].dispatchAction({ type: visible ? "legendUnSelect" : "legendSelect", name: trace.name });
     });
     legend.append(button);
-    endLabels.push({ button, color, data: trace.data });
-    return { name: trace.name, type: "line", color, showSymbol: true, data: trace.data };
+    const data = categoryAxis ? trace.data.map(([bucket, value]) => [formatDate.format(bucket), value]) : trace.data;
+    endLabels.push({ button, color, data });
+    return { name: trace.name, type: "line", color, showSymbol: true, data };
   });
   draw("c-compare-trend", { ...b, legend: { show: false },
+    ...(series.length ? {} : { title: { text: `最近 ${hourlyWindowSize} 小时暂无互动采样`, left: "center", top: "middle",
+      textStyle: { color: css("--text-muted"), fontSize: 13, fontWeight: "normal" } } }),
     grid: { ...b.grid, top: 14, bottom: 14 },
     tooltip: { ...b.tooltip, show: true, trigger: "axis", triggerOn: "mousemove|click", confine: true,
       axisPointer: { type: "line", snap: true },
       formatter: (items) => {
         const rows = items.filter((item) => Array.isArray(item.value) && item.value[1] != null);
         if (!rows.length) return "";
-        const heading = esc(formatDate.format(rows[0].value[0]));
+        const heading = esc(formatPoint(rows[0].value[0]));
         return heading + rows.map((item) => {
           const trace = traces.find((entry) => entry.name === item.seriesName);
           if (!trace) return "";
@@ -2012,8 +2073,10 @@ function renderCompareTrend(entries) {
           return `<div style="display:flex;align-items:center;gap:7px;margin-top:6px">${cover}<img src="${esc(platformIcon[trace.platform])}" alt="${esc(trace.platform)}" width="16" height="16"><strong style="margin-left:auto;padding-left:10px">${fmt(item.value[1])}</strong></div>`;
         }).join("");
       } },
-    xAxis: { ...b.xAxis, type: "time", axisLabel: { ...b.xAxis.axisLabel, hideOverlap: true, showMaxLabel: true, formatter: (value) => formatDate.format(value) } },
-    yAxis: { ...b.yAxis, type: "value", minInterval: 1 },
+    xAxis: { ...b.xAxis, ...(categoryAxis ? { type: "category", data: categories } : { type: "time" }),
+      axisLabel: { ...b.xAxis.axisLabel, hideOverlap: true, showMinLabel: hourly || undefined, showMaxLabel: true,
+        formatter: hourly ? (value) => value.slice(-5) : formatPoint } },
+    yAxis: { ...b.yAxis, type: "value", minInterval: 1, show: series.length > 0 },
     series,
   });
   const chart = charts["c-compare-trend"];
@@ -2144,7 +2207,8 @@ function renderCompare(page = 1) {
   comparePageNext.disabled = comparePage === pageCount;
   const rows = entries.slice(start, end).map(({ work, selected, scopedPosts }) => {
     const cover = workCover(scopedPosts);
-    const thumbnail = selected ? postGallery(selected) : cover ? imageButton(cover) : "";
+    const thumbnail = (selected ? postGallery(selected) : cover ? imageButton(cover) : "") ||
+      `<div class="work-text-preview">${esc(selected?.subtitle || selected?.title || scopedPosts[0]?.subtitle || scopedPosts[0]?.title || work.title || "暂无正文")}</div>`;
     const score = scores.get(work.work_id) || 0;
     const scoreBadge = score > 0
       ? `<span class="work-score" title="作品得分：曝光/点赞/收藏/转发/评论 五项按全体作品最大值归一化后加权，满分 ${fmt(scoreMax(), 1)}">${score.toFixed(1)} 分</span>`
@@ -2302,29 +2366,6 @@ function renderDiagnose() {
 
 /* ---------- 内容规律 ---------- */
 const pendingStorageKey = "shotpoet.pending-publications";
-const publicationExamples = [
-  ["xhs", "2026-11-26", "周末桌面布置", "分享桌面照、收纳方法和灯光设置。", "xhs:6ae210b9000000000502ff79"],
-  ["douyin", "2026-11-27", "一扇发光的门", "用 15 秒展示从文字描述到生成画面的过程。", "x:2120924592411975919"],
-  ["tiktok", "2026-11-28", "One prompt, three textures", "Compare paper cutout, clay, and film looks. End with a vote.", "instagram:DfsHhFNHFvf"],
-  ["instagram", "2026-11-29", "Blue hour, frame by frame", "A carousel of four frames, from the first draft to the final grade.", "tiktok:7711199465528511775"],
-  ["x", "2026-11-30", "What changed between these two frames?", "Post a before-and-after pair with the two prompt edits that made the difference.", "x:2123233635017076746"],
-  ["xhs", "2026-12-01", "冬天的蓝调壁纸", "展示三款壁纸，并附上适用屏幕尺寸。", "xhs:6b015c36000000002b02b450"],
-  ["douyin", "2026-12-02", "同一镜头的三次光线实验", "依次对比逆光、侧光和顶光，结尾放三版对照。", "x:2121286984295665875"],
-  ["tiktok", "2026-12-03", "A tiny stop-motion test", "Open with the finished loop, then show the three frames that sell the movement.", "instagram:DgJdXzslPVu"],
-  ["instagram", "2026-12-04", "Notes from a winter shoot", "Share the cover, close-ups, and color palette as a swipe-through post.", "instagram:DgG28zZF61U"],
-  ["x", "2026-12-05", "Five details worth keeping", "Share five crops from the final image and ask which one should become a full shot.", "x:2125063430629708113"],
-  ["xhs", "2026-12-06", "复古人像配色笔记", "展示人像细节、配色与创作提示词。", "xhs:6b0c4c180000000016019d16", "frank"],
-  ["xhs", "2026-12-07", "猫猫表情创作合集", "展示不同表情，并附上创作步骤。", "xhs:6b09313d000000002b02a443", "zhangya"],
-  ["channels", "2026-12-08", "一句话生成分镜", "展示从创意描述到分镜画面的过程。", "channels:sph:A9hMfmWoZi", "zhangya"],
-].map(([platform, date, title, copy, coverWork, member]) => {
-  const posts = allWorks.find((work) => work.work_id === coverWork || work.posts.some((post) => `${post.platform}:${post.post_id}` === coverWork))?.posts || [];
-  const cover = workCover(posts);
-  const alt = platform === "xhs" || Boolean(member);
-  const media = ["douyin", "channels"].includes(platform) || title === "A tiny stop-motion test" ? "video" : "image";
-  return { platform, date, title, copy, cover, media, accountType: alt ? "alt" : "official",
-    member: alt ? member || "wusiyuan" : "", example: true };
-});
-
 const pendingList = document.getElementById("pending-list");
 const publicationView = document.getElementById("publication-view");
 const publicationTimeline = document.getElementById("publication-timeline");
@@ -2356,13 +2397,13 @@ function renderPublicationTimeline(entries) {
   if (!days.size) { publicationTimeline.innerHTML = '<div class="empty">暂无符合条件的发布记录</div>'; return; }
   const event = (record, style = "") => {
     const clock = record.time.match(/[T ](\d{2}:\d{2})/)?.[1];
-    const description = `${record.detail}｜${PF[record.platform]}｜${record.time || "日期未知"}${record.edited ? "（最后编辑时间，首发未知）" : ""}${record.example ? "｜示例" : ""}`;
+    const description = `${record.detail}｜${PF[record.platform]}｜${record.time || "日期未知"}${record.edited ? "（最后编辑时间，首发未知）" : ""}`;
     const covers = entryCovers(record);
     const gallery = covers.slice(0, 1).map((item) => item.coverId
       ? `<span class="pending-cover" data-cover-id="${esc(item.coverId)}" data-cover-type="${esc(item.type || "video")}"></span>`
       : item.type === "video" ? videoButton(item.cover) : imageButton(item.cover)).join("");
     const timeLabel = clock || (publicationStatus === "pending" ? "" : "具体时间未知");
-    return `<div class="publication-time-event" style="${style}" data-record-index="${records.indexOf(record)}" data-publication-detail="${esc(description)}" title="${esc(description)}"><div class="publication-event-label"><img src="${esc(platformIcon[PF[record.platform]])}" alt="${esc(PF[record.platform])}">${timeLabel ? `<span>${timeLabel}</span>` : ""}${record.example ? '<small>示例</small>' : ""}</div>${gallery ? `<div class="publication-event-images">${gallery}</div>` : ""}${record.imageCredit ? `<small>${esc(record.imageCredit)}</small>` : ""}</div>`;
+    return `<div class="publication-time-event" style="${style}" data-record-index="${records.indexOf(record)}" data-publication-detail="${esc(description)}" title="${esc(description)}"><div class="publication-event-label"><img src="${esc(platformIcon[PF[record.platform]])}" alt="${esc(PF[record.platform])}">${timeLabel ? `<span>${timeLabel}</span>` : ""}</div>${gallery ? `<div class="publication-event-images">${gallery}</div>` : ""}${record.imageCredit ? `<small>${esc(record.imageCredit)}</small>` : ""}</div>`;
   };
   if (publicationStatus === "pending" || publicationStatus === "published") {
     const months = [...new Set([...days.keys()].filter((day) => day !== "日期未知").map((day) => day.slice(0, 7)))].sort();
@@ -2756,10 +2797,6 @@ pendingList.addEventListener("click", (event) => {
     states[id] = action === "delete" ? { status: "deleted", previous: status }
       : { status: action === "restore" ? old.previous || "pending" : action };
     localStorage.setItem(pendingStorageKey + ".states", JSON.stringify(states));
-    if (action === "restore") {
-      const hidden = JSON.parse(localStorage.getItem(pendingStorageKey + ".hidden-examples") || "[]");
-      localStorage.setItem(pendingStorageKey + ".hidden-examples", JSON.stringify(hidden.filter((item) => item !== id)));
-    }
     renderPending();
     pendingStatus.textContent = action === "delete" ? "已移入已删除" : "状态已更新";
   } catch {
@@ -2768,17 +2805,14 @@ pendingList.addEventListener("click", (event) => {
 });
 
 function publicationEntries(status, platform = "") {
-    const hidden = new Set(JSON.parse(localStorage.getItem(pendingStorageKey + ".hidden-examples") || "[]"));
-    const examples = publicationExamples.map((entry, index) => ({ ...entry, id: "example:" + index }));
     const states = publicationStates();
-    const entries = [...readPendingEntries(), ...examples].filter((entry) =>
-      (states[entry?.id]?.status || (hidden.has(entry?.id) ? "deleted" : "pending")) === status)
+    return readPendingEntries()
+      .filter((entry) => (states[entry?.id]?.status || "pending") === status)
       .filter((entry) => entry && Object.hasOwn(PF, entry.platform) &&
         (!platform || entry.platform === platform) &&
         (entry.accountType ? entry.accountType === accountType : true) &&
         (!memberFilter || (entry.member || memberByHome(entry.home)) === memberFilter))
       .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
-    return entries;
 }
 function renderPending() {
   try {
@@ -2809,7 +2843,7 @@ function renderPending() {
       return `<article class="pending-entry">
         <div class="pending-date">${date ? `<span>${date.slice(0, 4)}</span><strong>${date.slice(5).replace("-", "/")}</strong>` : "<span>未排期</span>"}</div>
         <div class="pending-entry-body">
-          <div class="pending-entry-head"><h2 class="pending-entry-title">${esc(title)} ${entry.example ? '<span class="publication-example">示例</span>' : ""}</h2><div class="pending-platform-actions"><span class="pending-platform"><img src="${esc(platformIcon[PF[entry.platform]])}" alt="">${esc(PF[entry.platform])}</span>${publicationStatus === "deleted"
+          <div class="pending-entry-head"><h2 class="pending-entry-title">${esc(title)}</h2><div class="pending-platform-actions"><span class="pending-platform"><img src="${esc(platformIcon[PF[entry.platform]])}" alt="">${esc(PF[entry.platform])}</span>${publicationStatus === "deleted"
             ? `<button type="button" class="publication-delete" data-publication-action="restore" data-id="${esc(entry.id)}">恢复</button>`
             : `<button type="button" class="publication-delete" data-publication-action="${publicationStatus === "pending" ? "published" : "pending"}" data-id="${esc(entry.id)}"${publicationStatus === "pending" ? ' title="正常流程由采集自动识别发布，这里是手动补标"' : ""}>${publicationStatus === "pending" ? "标为已发布" : "移至待发布"}</button><button type="button" class="publication-delete" data-publication-action="delete" data-id="${esc(entry.id)}">删除</button>`}</div></div>
           ${metaMarkup}
@@ -2844,7 +2878,17 @@ const diagnoseTo = document.getElementById("diagnose-to");
 const TITLES = { overview: "全平台总览", compare: "作品对比", diagnose: "", pending: "发布清单" };
 function route() {
   const hashView = location.hash.slice(1).split("?")[0];
-  const view = Object.hasOwn(TITLES, hashView) ? hashView : "overview";
+  let view = Object.hasOwn(TITLES, hashView) ? hashView : "overview";
+  if (dashboardEmbed === "overview" || dashboardEmbed === "pending") view = dashboardEmbed;
+  if (dashboardEmbed === "compare" && view !== "diagnose") view = "compare";
+  const memberBar = document.getElementById("member-bar");
+  const pageTabs = accountSelect.parentElement;
+  const inPageTabs = ["compare", "diagnose"].includes(view) ||
+    (dashboardEmbed === "pending" && window.parent !== window);
+  if (inPageTabs && memberBar.parentElement !== pageTabs) pageTabs.append(memberBar);
+  if (!inPageTabs && memberBar.parentElement === pageTabs) {
+    document.getElementById("diagnose-pickers").before(memberBar);
+  }
   memberDisplay.hidden = view !== "overview";
   const hasWorks = D.works.length > 0;
   const canShowView = hasWorks || ["overview", "compare", "pending"].includes(view);
@@ -2878,8 +2922,8 @@ function route() {
 }
 function applyFilters() {
   const params = new URLSearchParams(location.search);
-  mediaType = params.get("media") === "image" ? "image" : "video";
-  accountType = params.get("account") === "alt" ? "alt" : "official";
+  mediaType = ["all", "image"].includes(params.get("media")) ? params.get("media") : "video";
+  accountType = dashboardEmbed !== "overview" && params.get("account") === "alt" ? "alt" : "official";
   memberFilter = params.get("member") || "";
   if (accountType !== "alt" || !MEMBER_CONFIG.members.some((member) => member.id === memberFilter)) {
     memberFilter = "";
@@ -2890,7 +2934,7 @@ function applyFilters() {
       history.replaceState(null, "", url);
     }
   }
-  mediaName = mediaType === "image" ? "图文" : "视频";
+  mediaName = mediaType === "all" ? "全部" : mediaType === "image" ? "图文" : "视频";
   setTab(mediaSelect, mediaType);
   setTab(accountSelect, accountType);
   renderMemberBar();
@@ -2903,7 +2947,7 @@ function applyFilters() {
   D.works = allWorks.flatMap((work) => {
     const filtered = work.posts.filter((post) =>
       (post.account_type || "official") === accountType &&
-      Object.hasOwn(PF, post.platform) && post.media_type === mediaType &&
+      Object.hasOwn(PF, post.platform) && (mediaType === "all" || post.media_type === mediaType) &&
       (!memberFilter || memberOf(post) === memberFilter));
     return filtered.length ? [{ ...work, posts: filtered,
       total_views: filtered.some((post) => post.latest.views != null)
@@ -3084,11 +3128,39 @@ document.addEventListener("click", (event) => {
 window.addEventListener("hashchange", route);
 window.addEventListener("popstate", () => {
   const params = new URLSearchParams(location.search);
-  const nextMedia = params.get("media") === "image" ? "image" : "video";
+  const nextMedia = ["all", "image"].includes(params.get("media")) ? params.get("media") : "video";
   const nextAccount = params.get("account") === "alt" ? "alt" : "official";
   if (nextMedia !== mediaType || nextAccount !== accountType) applyFilters();
 });
 window.addEventListener("resize", () => Object.values(charts).forEach((c) => c && c.resize()));
+if (dashboardEmbed && window.parent !== window) {
+  const content = document.querySelector("main");
+  const dashboardSize = new ResizeObserver(() => {
+    window.parent.postMessage({
+      type: "video-dashboard-size",
+      height: Math.ceil(content.getBoundingClientRect().height),
+    }, location.origin);
+  });
+  dashboardSize.observe(content);
+  if (dashboardEmbed === "pending") {
+    dashboardSize.observe(publicationDialog);
+  }
+  window.addEventListener("video-dashboard-theme", () => {
+    const { textStyle, tooltip, legend, xAxis, yAxis } = base();
+    const axis = { axisLabel: xAxis.axisLabel, axisLine: xAxis.axisLine, splitLine: yAxis.splitLine };
+    for (const chart of Object.values(charts)) {
+      if (!chart || chart.isDisposed()) continue;
+      const current = chart.getOption();
+      chart.setOption({
+        textStyle,
+        tooltip: { backgroundColor: tooltip.backgroundColor, borderColor: tooltip.borderColor, textStyle: tooltip.textStyle },
+        ...(current.legend?.length ? { legend: { textStyle: legend.textStyle } } : {}),
+        ...(current.xAxis?.length ? { xAxis: current.xAxis.map(() => axis) } : {}),
+        ...(current.yAxis?.length ? { yAxis: current.yAxis.map(() => axis) } : {}),
+      });
+    }
+  });
+}
 // 成员与评分配置放 members.json，改完刷新即生效；读不到就当没有成员，页面其他部分照常
 (async () => {
   try {

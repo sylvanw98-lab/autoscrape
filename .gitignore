@@ -24,3 +24,8 @@ __pycache__/
 dashboard/members.json
 .workbuddy/
 **/.workbuddy/
+
+# 本机部署配置：采集身份清单与归属映射、IDE 配置
+accounts.json
+identity-members.json
+.idea/

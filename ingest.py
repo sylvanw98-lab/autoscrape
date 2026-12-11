@@ -5,6 +5,7 @@
 比率一律存成百分数（10 表示 10%）。
 """
 import json
+import os
 import re
 import sqlite3
 import statistics
@@ -13,18 +14,29 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from difflib import SequenceMatcher
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from image_match import fingerprints, image_distance
 from media_cache import cache_post_images
 
 ROOT = Path(__file__).resolve().parent
 RAW = ROOT / "data" / "raw"
+# 采集身份 → 看板成员的归属映射（边车 console.py 在创建身份时按同名成员写入）
+IDENTITY_MEMBERS_FILE = ROOT / "data" / "identity-members.json"
+try:
+    IDENTITY_MEMBERS = json.loads(IDENTITY_MEMBERS_FILE.read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    IDENTITY_MEMBERS = {}
+# 本次入库的 (平台, 作品) → 采集身份，export 时映射到成员
+POST_IDENTITY: dict[tuple[str, str], str] = {}
 DB = ROOT / "data" / "videos.db"
 # 自动配对配错时在这里改：{"douyin:7700...": "xhs:6add..."} 把一条发布并到另一条所在的作品
 OVERRIDE = ROOT / "data" / "works_override.json"
 
 OVERSEAS = {"TikTok": "tiktok", "Instagram": "instagram", "YouTube": "youtube", "X": "x"}
-COLLECTIONS = ROOT.parent / "Platform_traffic" / "outputs" / "local"
-PLATFORMS = {"xhs": "小红书", "douyin": "抖音", "channels": "视频号", "kuaishou": "快手", **{key: name for name, key in OVERSEAS.items()}}
+COLLECTIONS = Path(os.environ.get("VIDEO_COLLECTIONS_DIR") or ROOT.parent / "Platform_traffic" / "outputs" / "local")
+# 采集容器内 fetch_overseas_cdp.py 产出的 collection 文件目录
+LOCAL_COLLECTIONS = ROOT / "data" / "collections"
+PLATFORMS = {"xhs": "小红书", "douyin": "抖音", "channels": "视频号", "kuaishou": "快手", "bilibili": "B站", **{key: name for name, key in OVERSEAS.items()}}
 ACCOUNT_TYPES = ("official", "alt")
 ACCOUNT_LABELS = {"official": "官方号", "alt": "员工号"}
 OWNERSHIP_FILE = ROOT / "data" / "account-ownership.json"
@@ -64,6 +76,29 @@ def num(v, scale=1):
     if v is None or v == "" or v == -1:
         return None
     return float(v) * scale
+
+
+def pick_num(item, *keys):
+    """在多个候选键里取第一个可用的数值，各平台改版时统计字段名不稳定"""
+    for key in keys:
+        if item.get(key) is not None:
+            return num(item[key])
+    return None
+
+
+def cover_url(item):
+    """列表项里的封面链接：抖音/快手的 cover 是 {url_list: [...]}，其余取常见字段"""
+    cover = item.get("cover")
+    if isinstance(cover, dict):
+        urls = cover.get("url_list") or []
+        return urls[0] if urls else None
+    return item.get("cover") or item.get("pic") or item.get("cover_url") or item.get("coverUrl") or None
+
+
+def stamp_ms(value):
+    """把时间字段统一为毫秒，兼容秒与毫秒两种口径"""
+    stamp = float(value or 0)
+    return int(stamp if stamp > 1e12 else stamp * 1000)
 
 
 def load(p):
@@ -163,6 +198,7 @@ def ingest_xhs(con, account_type, base):
     content = load(content_path) if content_path.exists() else {}
     excluded = excluded_posts()
     for n in lst["notes"]:
+        POST_IDENTITY[("xhs", n["id"])] = lst.get("identity", "")
         if f"xhs:{n['id']}" in excluded:
             continue
         raw = base / f"{n['id']}.json"
@@ -204,6 +240,7 @@ def ingest_douyin(con, account_type, base):
         return
     lst = load(f)
     for it in lst["items"]:
+        POST_IDENTITY[("douyin", it["id"])] = lst.get("identity", "")
         raw = base / f"{it['id']}.json"
         if not raw.exists():
             continue
@@ -211,7 +248,14 @@ def ingest_douyin(con, account_type, base):
         s = (d.get("item_summarize") or {}).get("item_list", [{}])[0]
         st, sd = s.get("statistics") or {}, s.get("summarize_data") or {}
         an = (d.get("analysis_data_center") or {}).get("analysis_trend") or {}
-        mmss = lambda k: int(k.split(":")[0]) * 60 + int(k.split(":")[1])
+
+        def mmss(k):
+            # 留存键旧版是 "mm:ss"，抖音改版后是纯秒数
+            if ":" in k:
+                m, s = k.split(":")
+                return int(m) * 60 + int(s)
+            return int(float(k))
+
         ret = [(mmss(x["key"]), x["value"] * 100) for x in an.get("current_item") or []]
         bench = [(mmss(x["key"]), x["value"] * 100) for x in an.get("similar_author") or []]
         p = d.get("item_portrait") or {}
@@ -234,6 +278,7 @@ def ingest_douyin(con, account_type, base):
                  d["fetchedAt"], retention=ret, benchmark=bench,
                  post_url=f"https://www.douyin.com/{'note' if it.get('image_info') or it.get('images') or it.get('image_list') else 'video'}/{it['id']}",
                  media_type="image" if it.get("image_info") or it.get("images") or it.get("image_list") else "video" if it.get("video_info") else None,
+                 thumbnail_url=cover_url(it),
                  sources=[(DOUYIN_SOURCE.get(x["key"], x["key"]), x["value"] * 100) for x in (d.get("play_source") or {}).get("play_source") or []],
                  audience={"gender": [(DOUYIN_GENDER.get(x["key"], x["key"]), x["value"] * 100) for x in ratio("gender")],
                            "age": [(x["key"], x["value"] * 100) for x in ratio("age")],
@@ -249,6 +294,7 @@ def ingest_channels(con, account_type, base):
         return
     lst = load(f)
     for it in lst["list"]:
+        POST_IDENTITY[("channels", it["objectId"])] = lst.get("identity", "")
         raw = base / f"{it['objectId']}.json"
         d = load(raw) if raw.exists() else {}
         ret = [(x["sec"], x["rate"] * 100) for x in (d.get("lost_rate") or {}).get("items") or []]
@@ -275,6 +321,68 @@ def ingest_channels(con, account_type, base):
                  account_type=account_type)
 
 
+def ingest_kuaishou(con, account_type, base):
+    f = base / "_list.json"
+    if not f.exists():
+        return
+    lst = load(f)
+    for it in lst["items"]:
+        pid = str(it.get("photoId") or it.get("workId") or it.get("itemId") or it.get("id") or "")
+        if not pid:
+            continue
+        POST_IDENTITY[("kuaishou", pid)] = lst.get("identity", "")
+        raw = base / f"{pid}.json"
+        d = load(raw) if raw.exists() else {}
+        stat = it if "playCount" in it else d.get("dataPanel") or d.get("data") or d.get("detail") or it
+        if not isinstance(stat, dict):
+            stat = it
+        created = stamp_ms(it.get("publishTime") or it.get("uploadTime") or it.get("createTime") or it.get("create_time") or it.get("ctime"))
+        media_type = "image" if it.get("video") is False or it.get("showAtlasIcon") else "video"
+        duration = None
+        if media_type == "video":
+            duration = num(it["duration"], 0.001) if "duration" in it else num(it.get("durationSecond"))
+        put_post(con, "kuaishou", pid, it.get("title") or it.get("caption") or "无标题", created, duration, "",
+                 {"views": pick_num(stat, "play", "playCount", "plays", "view", "viewCount", "play_count"),
+                  "likes": pick_num(stat, "like", "likeCount", "digg", "like_count"),
+                  "comments": pick_num(stat, "comment", "commentCount", "comment_count"),
+                  "collects": pick_num(stat, "collect", "collectCount"),
+                  "shares": pick_num(stat, "share", "shareCount", "forward", "forwardCount")},
+                 lst["fetchedAt"],
+                 media_type=media_type,
+                 post_url=f"https://www.kuaishou.com/short-video/{pid}",
+                 thumbnail_url=it.get("publishCoverUrl") or cover_url(it),
+                 account_type=account_type)
+
+
+def ingest_bilibili(con, account_type, base):
+    f = base / "_list.json"
+    if not f.exists():
+        return
+    lst = load(f)
+    for it in lst["items"]:
+        aid = str(it.get("aid") or it.get("bvid") or "")
+        if not aid:
+            continue
+        POST_IDENTITY[("bilibili", aid)] = lst.get("identity", "")
+        raw = base / f"{aid}.json"
+        d = load(raw) if raw.exists() else {}
+        stat = it.get("stat") or d.get("stat") or {}
+        if not isinstance(stat, dict):
+            stat = {}
+        created = stamp_ms(it.get("ctime") or it.get("created") or it.get("pubdate"))
+        put_post(con, "bilibili", aid, it.get("title") or "无标题", created, None, "",
+                 {"views": pick_num(stat, "view", "view_count", "play"),
+                  "likes": pick_num(stat, "like", "like_count", "like"),
+                  "comments": pick_num(stat, "reply", "reply_count", "comment", "comment_count"),
+                  "collects": pick_num(stat, "favorite", "favorite_count", "collect"),
+                  "shares": pick_num(stat, "share", "share_count")},
+                 lst["fetchedAt"],
+                 media_type="video",
+                 post_url=(f"https://www.bilibili.com/video/{it.get('bvid')}" if it.get("bvid") else f"https://www.bilibili.com/video/av{aid}"),
+                 thumbnail_url=cover_url(it),
+                 account_type=account_type)
+
+
 def ingest_followers(con):
     def save(account_type, platform, fetched_at, followers):
         account_type = account_owner(account_type, platform).get("account_type", account_type)
@@ -292,7 +400,7 @@ def ingest_followers(con):
                 snapshot = load(path)
                 save(account_type, path.parent.name, snapshot.get("fetchedAt"), snapshot.get("followers"))
 
-    for path in COLLECTIONS.glob("collection-*.json"):
+    for path in collection_files():
         timestamp = path.stem.removeprefix("collection-")
         if not timestamp.isdecimal():
             continue
@@ -305,8 +413,12 @@ def ingest_followers(con):
             save(account_type, OVERSEAS.get(profile.get("platform")), int(timestamp), profile.get("followers"))
 
 
+def collection_files():
+    return sorted(COLLECTIONS.glob("collection-*.json")) + sorted(LOCAL_COLLECTIONS.glob("collection-*.json"))
+
+
 def ingest_overseas(con):
-    files = sorted(COLLECTIONS.glob("collection-*.json"))
+    files = collection_files()
     for path in files:
         timestamp = path.stem.removeprefix("collection-")
         if not timestamp.isdecimal():
@@ -355,6 +467,10 @@ def member_publication_date(post, fetched_at):
     if not text:
         return None, None, None
     now = datetime.fromtimestamp(fetched_at / 1000, ZoneInfo("Asia/Shanghai"))
+    recent = re.search(r"(\d+)\s*(小时|分钟)前", text)
+    if recent and "编辑于" in text:
+        offset = timedelta(hours=int(recent[1])) if recent[2] == "小时" else timedelta(minutes=int(recent[1]))
+        return None, None, int((now - offset).timestamp() * 1000)
     relative = re.search(r"(今天|昨天|前天|\d+天前)", text)
     if relative:
         word = relative[1]
@@ -388,8 +504,9 @@ def ingest_member_profiles(con):
         for post in record["posts"]:
             published, _, _ = member_publication_date(post, stamp)
             put_post(con, platform, post["id"], post.get("title"), published, None, "",
-                     {"likes": post.get("likes"), "comments": post.get("comments"), "collects": post.get("saves"), "shares": post.get("shares")}, stamp,
-                     media_type=post.get("mediaType"), thumbnail_url=post.get("thumbnailUrl"), subtitle=post.get("subtitle"),
+                     {"views": post.get("views", post.get("impressions")), "likes": post.get("likes"), "comments": post.get("comments"), "collects": post.get("saves"), "shares": post.get("shares")}, stamp,
+                     media_type=("image" if platform == "x" and post.get("mediaType") == "unknown" else post.get("mediaType")),
+                     thumbnail_url=post.get("thumbnailUrl"), subtitle=post.get("subtitle"),
                      image_urls=post.get("imageUrls"), post_url=post.get("url"), account_type="alt")
             con.execute("INSERT OR REPLACE INTO member_posts VALUES (?,?,?,?,?)", (platform, post["id"], member, account.get("home", ""), account["name"]))
 
@@ -435,6 +552,18 @@ def group_works(posts):
     return works
 
 
+def write_export(path, content):
+    # 采集期间读取看板时使用上一份完整结果
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            output.write(content)
+            output.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def export(con):
     con.row_factory = sqlite3.Row
     q = lambda sql, *a: [dict(r) for r in con.execute(sql, a)]
@@ -443,9 +572,16 @@ def export(con):
     posts = [post for post in posts if f"{post['platform']}:{post['post_id']}" not in excluded]
     publication_dates = {post["id"]: member_publication_date(post, record["fetchedAt"])
                          for path in (RAW / "members").glob("*.json") for record in [load(path)] for post in record["posts"]}
+    approximate_edits = {post["id"] for path in (RAW / "members").glob("*.json") for record in [load(path)] for post in record["posts"]
+                         if "编辑于" in post.get("publishedText", "") and re.search(r"\d+\s*(小时|分钟)前", post.get("publishedText", ""))}
     for p in posts:
+        p["edited_at_approximate"] = p["post_id"] in approximate_edits
         p["account_type"] = p.get("account_type") or "official"
         p["member"] = account_owner(p["account_type"], p["platform"]).get("member", "")
+        # 多账号同平台时按采集身份归属，覆盖按账号类型的粗粒度归属
+        identity_member = IDENTITY_MEMBERS.get(POST_IDENTITY.get((p["platform"], p["post_id"]), ""), "")
+        if identity_member:
+            p["member"] = identity_member
         ownership = q("SELECT member, account_home, account_name FROM member_posts WHERE platform=? AND post_id=?", p["platform"], p["post_id"])
         if ownership:
             p.update(ownership[0])
@@ -526,9 +662,10 @@ def export(con):
     if not dashboard_dir.exists():
         dashboard_dir.mkdir()
     cache_post_images(posts, dashboard_dir)
-    (dashboard_dir / "data.js").write_text("window.VIDEO_DATA = " + json.dumps(out, ensure_ascii=False) + ";\n", encoding="utf-8")
+    payload = json.dumps(out, ensure_ascii=False, allow_nan=False)
+    write_export(dashboard_dir / "data.js", "window.VIDEO_DATA = " + payload + ";\n")
     # 上传到网站数据库用的同一份数据（update.py 读它）
-    (ROOT / "data" / "video_data.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    write_export(ROOT / "data" / "video_data.json", payload)
     return out
 
 
@@ -545,9 +682,15 @@ if __name__ == "__main__":
                 ingest_douyin(con, account_type, base)
             for base in raw_bases(account_type, "channels"):
                 ingest_channels(con, account_type, base)
+            for base in raw_bases(account_type, "bilibili"):
+                ingest_bilibili(con, account_type, base)
         ingest_overseas(con)
         ingest_followers(con)
         ingest_member_profiles(con)
+        # 快手作品的发布时间、时长和类型以创作者后台为准
+        for account_type in ACCOUNT_TYPES:
+            for base in raw_bases(account_type, "kuaishou"):
+                ingest_kuaishou(con, account_type, base)
     out = export(con)
     posts = [p for w in out["works"] for p in w["posts"]]
     # 自检：同一个作品里每个平台最多一条，且不跨账号类型

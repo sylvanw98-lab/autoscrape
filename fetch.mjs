@@ -5,7 +5,7 @@ const fs = await import("node:fs/promises");
 const RAW = ROOT + "data/raw/" + ACCOUNT_TYPE + "/"; // ROOT / ACCOUNT_TYPE 由 update.py 在脚本开头注入
 await fs.mkdir(RAW, { recursive: true });
 
-const task = await taskSpace("multi-platform video data");
+const task = await taskSpace(TASK_SPACE);
 const page = task.page("p1");
 await captureFollowers(page, fs, ROOT, PLATFORM);
 await page.cdp("Network.enable", {});
@@ -42,4 +42,3 @@ for (const n of notes) {
   await fs.writeFile(RAW + n.id + ".json", JSON.stringify(out));
   console.log("ok", n.id, n.title, Object.keys(out));
 }
-// 不关窗口：后面的脚本接着用同一个窗口，最后由 fetch_channels.mjs 关闭

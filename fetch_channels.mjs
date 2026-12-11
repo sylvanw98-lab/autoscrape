@@ -5,7 +5,7 @@ const fs = await import("node:fs/promises");
 const RAW = ROOT + "data/raw/" + ACCOUNT_TYPE + "/channels/"; // ROOT / ACCOUNT_TYPE 由 update.py 在脚本开头注入
 await fs.mkdir(RAW, { recursive: true });
 
-const task = await taskSpace("multi-platform video data");
+const task = await taskSpace(TASK_SPACE);
 const page = task.page("p1");
 await captureFollowers(page, fs, ROOT, PLATFORM);
 await page.cdp("Network.enable", {});
@@ -50,4 +50,3 @@ for (const p of list) {
   await fs.writeFile(RAW + p.objectId + ".json", JSON.stringify(out));
   console.log("channels ok", p.objectId, (p.desc?.description || "").slice(0, 20), Object.keys(out).join(","));
 }
-await task.finish({ keep: [] });
